@@ -32,8 +32,8 @@ export async function transcribe(
       { ...options, transfer: chunks.map((chunk) => chunk.pcm.buffer) },
     );
   } catch (error) {
-    // Transformers.js puts the status in its message: "Error (503) occurred while trying to load file".
-    if (error instanceof Error && /Error \(\d{3}\)/.test(error.message)) {
+    // Transformers.js names the file it could not load. The rest of its wording varies.
+    if (error instanceof Error && error.message.includes(modelBase(model))) {
       throw new UserError('model-download', 'The speech model could not be downloaded.', 'Wait a few minutes, then try again.');
     }
     throw error;
