@@ -1,3 +1,4 @@
+import { CHECK_LABELS, CONFIDENCE_NOTE, confidenceSummary, linesToCheck } from '../confidence';
 import { clock, timestamp } from '../format';
 import type { AnalysisResult, Segment } from '../types';
 import { describeFrame, summaryRows } from './shared';
@@ -39,7 +40,10 @@ export function toVtt(segments: Segment[]): string {
 }
 
 export function toJson(result: AnalysisResult): string {
-  return `${JSON.stringify({ format: 'civil-transcribe', version: 1, ...result }, null, 2)}\n`;
+  const reasons = linesToCheck(result.segments);
+  const segments = result.segments.map((s) => (reasons.has(s.id) ? { ...s, check: reasons.get(s.id) } : s));
+  const confidence = { note: CONFIDENCE_NOTE, tools: confidenceSummary(result) };
+  return `${JSON.stringify({ format: 'civil-transcribe', version: 1, ...result, segments, confidence }, null, 2)}\n`;
 }
 
 /**
@@ -55,23 +59,29 @@ export function csvCell(value: string | number): string {
 /** One table with a row for everything found, in time order within each type. */
 export function toCsv(result: AnalysisResult): string {
   const round = (n: number, places = 3) => Number(n.toFixed(places));
+  const score = (n: number | undefined) => (n === undefined ? '' : round(n, 2));
+  const reasons = linesToCheck(result.segments);
   const rows: (string | number)[][] = [
-    ['Type', 'Start', 'End', 'Start (seconds)', 'End (seconds)', 'Text or label', 'Confidence', 'Edited'],
+    ['Type', 'Start', 'End', 'Start (seconds)', 'End (seconds)', 'Text or label', 'Confidence', 'Edited', 'Check'],
   ];
-  for (const [label, value] of summaryRows(result)) rows.push(['Summary', '', '', '', '', `${label}: ${value}`, '', '']);
+  for (const [label, value] of summaryRows(result)) rows.push(['Summary', '', '', '', '', `${label}: ${value}`, '', '', '']);
   for (const r of result.regions ?? []) {
-    rows.push(['Speech section', clock(r.start), clock(r.end), round(r.start), round(r.end), '', '', '']);
+    rows.push(['Speech section', clock(r.start), clock(r.end), round(r.start), round(r.end), '', score(r.confidence), '', '']);
   }
   for (const s of result.segments) {
-    rows.push(['Transcript', clock(s.start), clock(s.end), round(s.start), round(s.end), oneLine(s.text), '', s.edited ? 'Yes' : 'No']);
+    const reason = reasons.get(s.id);
+    rows.push([
+      'Transcript', clock(s.start), clock(s.end), round(s.start), round(s.end), oneLine(s.text),
+      score(s.confidence), s.edited ? 'Yes' : 'No', reason ? CHECK_LABELS[reason] : '',
+    ]);
   }
   for (const frame of result.frames) {
     for (const d of frame.detections) {
-      rows.push([d.kind === 'face' ? 'Face' : 'Object', clock(frame.time), '', round(frame.time), '', d.label, round(d.score, 2), '']);
+      rows.push([d.kind === 'face' ? 'Face' : 'Object', clock(frame.time), '', round(frame.time), '', d.label, round(d.score, 2), '', '']);
     }
   }
   for (const t of result.screenText) {
-    rows.push(['On-screen text', clock(t.time), '', round(t.time), '', oneLine(t.text), round(t.confidence, 2), '']);
+    rows.push(['On-screen text', clock(t.time), '', round(t.time), '', oneLine(t.text), round(t.confidence, 2), '', '']);
   }
   // The byte order mark makes Excel read accents correctly.
   return `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;

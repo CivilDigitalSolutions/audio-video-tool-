@@ -1,5 +1,6 @@
 import { useRef, useState, type RefObject } from 'react';
 import type { Media } from '../app/store';
+import { showConfidence } from '../lib/confidence';
 import type { VisionFrame } from '../lib/types';
 
 interface Props {
@@ -75,7 +76,9 @@ export function Player({ media, player, frames, time, interval, onTime, onAttach
             className={`box ${d.kind}`}
             style={{ left: `${d.box.x * 100}%`, top: `${d.box.y * 100}%`, width: `${d.box.width * 100}%`, height: `${d.box.height * 100}%` }}
           >
-            <span>{d.label}</span>
+            <span>
+              {d.label} {showConfidence(d.score)}
+            </span>
           </div>
         ))}
       </div>

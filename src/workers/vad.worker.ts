@@ -15,6 +15,8 @@ export interface VadPayload {
 
 /** Silence that ends a region. Shorter pauses stay inside it. */
 const REDEMPTION_MS = 700;
+/** The detector scores 1536 samples at a time. */
+const FRAME_MS = 1536 / (SAMPLE_RATE / 1000);
 /** Kept around each region so quiet first and last sounds are not cut off. */
 const PAD_SECONDS = 0.25;
 
@@ -44,10 +46,15 @@ serve<VadPayload, Region, Region[]>(async (payload, { progress, partial }) => {
   // real speech scores close to 1 at some point. So remember the best score in each region. This
   // rejects some music, not all of it: see "Music" in DECISIONS.md.
   let best = 0;
+  /** The speech score of every frame so far. */
+  const scores: number[] = [];
   const { process } = vad.frameProcessor;
   vad.frameProcessor.process = (frame, handleEvent) =>
     process(frame, (event) => {
-      if (event.msg === Message.FrameProcessed) best = Math.max(best, event.probs.isSpeech);
+      if (event.msg === Message.FrameProcessed) {
+        best = Math.max(best, event.probs.isSpeech);
+        scores.push(event.probs.isSpeech);
+      }
       handleEvent(event);
     });
 
@@ -72,7 +79,9 @@ serve<VadPayload, Region, Region[]>(async (payload, { progress, partial }) => {
     const confirmed = best >= payload.confirmThreshold;
     best = 0;
     if (confirmed && end > start) {
-      const region = { start, end };
+      const within = scores.slice(Math.floor(speech.start / FRAME_MS), Math.ceil((speech.end - REDEMPTION_MS) / FRAME_MS));
+      const confidence = within.reduce((a, b) => a + b, 0) / Math.max(1, within.length);
+      const region = { start, end, confidence };
       regions.push(region);
       partial(region);
     }

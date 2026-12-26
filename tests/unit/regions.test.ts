@@ -63,6 +63,12 @@ describe('chunks for Whisper', () => {
   });
 });
 
+test('joined regions keep an average confidence, weighted by length', () => {
+  const [joined] = mergeRegions([{ start: 0, end: 3, confidence: 0.9 }, { start: 3, end: 4, confidence: 0.5 }], 0.1);
+  expect(joined!.confidence).toBeCloseTo(0.8);
+  expect(clampRegion({ start: 0, end: 3, confidence: 0.9 }, 2)).toEqual({ start: 0, end: 2, confidence: 0.9 });
+});
+
 describe('placing Whisper segments', () => {
   const chunk = { start: 100, end: 110 };
 

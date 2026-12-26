@@ -15,7 +15,7 @@ const result: AnalysisResult = {
   analysedAt: '2026-01-02T03:04:05.000Z',
   regions: [{ start: 1, end: 4 }],
   segments: [
-    { id: '0-0', start: 1.5, end: 3.25, text: 'Hello <b>there</b> & welcome' },
+    { id: '0-0', start: 1.5, end: 3.25, text: 'Hello <b>there</b> & welcome', confidence: 0.42 },
     { id: '0-1', start: 3661.0004, end: 3661.0004, text: 'It was corrected\nby hand --> yes', edited: true },
     { id: '0-2', start: 3662, end: 3663, text: '  ' },
   ],
@@ -54,13 +54,15 @@ describe('subtitles', () => {
 describe('text, JSON, CSV and Excel', () => {
   test('writes text with times', () => {
     expect(toTxt(result)).toContain('[0:01] Hello <b>there</b> & welcome\n[1:01:01] It was corrected by hand');
-    expect(toTxt(result)).toContain('[0:02] 1 face, tie');
+    expect(toTxt(result)).toContain('[0:02] 1 face (90%), tie (50%)');
   });
 
   test('JSON holds the edited transcript', () => {
     const parsed = JSON.parse(toJson(result));
     expect(parsed.format).toBe('civil-transcribe');
     expect(parsed.segments[1]).toMatchObject({ edited: true, text: 'It was corrected\nby hand --> yes' });
+    expect(parsed.segments[0].check).toBe('unsure');
+    expect(parsed.confidence.note).toContain('not how accurate');
   });
 
   test('CSV quotes values and disarms formulas', () => {
@@ -70,7 +72,9 @@ describe('text, JSON, CSV and Excel', () => {
     const csv = toCsv(result);
     expect(csv.startsWith('\uFEFFType,')).toBe(true);
     expect(csv).toContain(`"'=HYPERLINK(""http://evil.example"")"`);
-    expect(csv).toContain('Transcript,1:01:01,1:01:01,3661,3661,It was corrected by hand --> yes,,Yes');
+    expect(csv).toContain('Transcript,1:01:01,1:01:01,3661,3661,It was corrected by hand --> yes,,Yes,');
+    expect(csv).toContain('& welcome,0.42,No,Check: Whisper was unsure');
+    expect(csv).toContain('Transcript confidence: 3 lines, average 42%, lowest 42%, 1 to check');
     expect(csv).toContain('Face,0:02,,2,,face,0.9,');
   });
 
@@ -85,7 +89,7 @@ describe('text, JSON, CSV and Excel', () => {
 test('describes frames', () => {
   const face = { kind: 'face' as const, label: 'face', score: 1, box };
   const person = { kind: 'object' as const, label: 'person', score: 1, box };
-  expect(describeFrame({ time: 0, detections: [face, face, person, person] })).toBe('2 faces, person (2)');
+  expect(describeFrame({ time: 0, detections: [face, face, person, person] })).toBe('2 faces (100%, 100%), 2 × person (100%, 100%)');
 });
 
 test('makes safe file names', () => {

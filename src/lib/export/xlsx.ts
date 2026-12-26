@@ -1,4 +1,5 @@
 import type { Row, Sheet } from 'write-excel-file/browser';
+import { CHECK_LABELS, linesToCheck } from '../confidence';
 import { clock } from '../format';
 import type { AnalysisResult } from '../types';
 import { MISTAKES_NOTICE, summaryRows } from './shared';
@@ -14,6 +15,8 @@ const clean = (text: string) => text.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, ''
 const text = (value: string) => ({ value: clean(value), type: String, wrap: true, alignVertical: 'top' as const });
 const seconds = (value: number) => ({ value, type: Number, format: '0.00', alignVertical: 'top' as const });
 const share = (value: number) => ({ value, type: Number, format: '0%', alignVertical: 'top' as const });
+
+const maybeShare = (value: number | undefined) => (value === undefined ? text('') : share(value));
 
 type NamedSheet = Sheet<Blob> & { sheet: string; data: Row[] };
 
@@ -32,18 +35,22 @@ export function toSheets(result: AnalysisResult): NamedSheet[] {
     ]),
   ];
   if (result.segments.length > 0) {
+    const reasons = linesToCheck(result.segments);
     sheets.push(
-      table('Transcript', [10, 10, 16, 16, 90, 10], ['Start', 'End', 'Start (seconds)', 'End (seconds)', 'Text', 'Edited'],
+      table('Transcript', [10, 10, 16, 16, 90, 12, 10, 28],
+        ['Start', 'End', 'Start (seconds)', 'End (seconds)', 'Text', 'Confidence', 'Edited', 'Check'],
         result.segments.map((s): Row => [
-          text(clock(s.start)), text(clock(s.end)), seconds(s.start), seconds(s.end), text(s.text), text(s.edited ? 'Yes' : 'No'),
+          text(clock(s.start)), text(clock(s.end)), seconds(s.start), seconds(s.end), text(s.text),
+          maybeShare(s.confidence), text(s.edited ? 'Yes' : 'No'), text(reasons.has(s.id) ? CHECK_LABELS[reasons.get(s.id)!] : ''),
         ])),
     );
   }
   if (result.regions && result.regions.length > 0) {
     sheets.push(
-      table('Speech sections', [10, 10, 16, 16, 18], ['Start', 'End', 'Start (seconds)', 'End (seconds)', 'Length (seconds)'],
+      table('Speech sections', [10, 10, 16, 16, 18, 12],
+        ['Start', 'End', 'Start (seconds)', 'End (seconds)', 'Length (seconds)', 'Confidence'],
         result.regions.map((r): Row => [
-          text(clock(r.start)), text(clock(r.end)), seconds(r.start), seconds(r.end), seconds(r.end - r.start),
+          text(clock(r.start)), text(clock(r.end)), seconds(r.start), seconds(r.end), seconds(r.end - r.start), maybeShare(r.confidence),
         ])),
     );
   }

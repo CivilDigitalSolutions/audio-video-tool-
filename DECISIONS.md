@@ -36,7 +36,26 @@ Choices made while building Civil Transcribe, with the reason for each.
 - **Speech goes to Whisper in groups.** The brief was one detected region at a time. Tested on a known clip, that cut sentences at every breath and "ask not" became "and not". Regions less than 2 seconds apart now go together, up to 28 seconds, and long silences are still left out. Accuracy improved and it runs fewer passes.
 - **Language detection is written here**, because Transformers.js falls back to English instead. It reads the model's first prediction for the longest of the first five chunks. One language is used for the whole file.
 - **The model revision is fixed in the URL template.** Transformers.js requests two configuration files from `main` even when given a revision, which broke both pinning and offline use.
-- **Music.** A region must contain at least one moment that scores 0.85 or more on Medium sensitivity. Of five openly licensed music clips measured, this rejects two that the threshold alone lets through. The others still have passages that score as speech, so music can be transcribed as invented words.
+- **Music.** A region must contain at least one moment that scores 0.85 or more on Medium sensitivity. Of five openly licensed music clips measured, this rejects two that the threshold alone lets through. The others still have passages that score as speech, so music can be transcribed as invented words. A low speech confidence is a useful sign of it.
+
+## Confidence
+
+- **Called confidence, never accuracy**, on screen and in every export. The tools cannot know when they are wrong.
+- **Whisper's scores are collected here**, because Transformers.js does not report them. A line's score is the average probability of its tokens before any rules are applied, including the ones that force timestamps.
+- **The 70% cut-off was chosen by testing.** Both models transcribed 108 clips from a small public LibriSpeech sample: 36 as recorded, 36 with noise added and 36 with heavy noise.
+
+  | At 70%, including the repeat check | Whisper tiny | Whisper base |
+  | --- | --- | --- |
+  | Lines at least 20% wrong that were flagged | 98% | 88% |
+  | Fully correct lines that were flagged | 0% | 9% |
+  | Wrong words in flagged lines | 86% | 68% |
+  | Wrong words in unflagged lines | 7% | 12% |
+  | Unflagged lines with any mistake | 39% | 57% |
+
+- **What that test does not cover:** it is English read aloud, with artificial noise, and a small sample. The cut-off may suit other languages, accents and conversations less well.
+- **Repeated text is flagged separately.** When Whisper loops, it is very confident: the four longest loops scored 88% to 93% with nearly every word wrong. A line is flagged if under half its six-character pieces are different, or if three lines in a row are the same. In the test this found 11 lines and all were wrong. Their score is hidden and left out of the average.
+- **Editing a line removes its score and flag**, because both described the original words.
+- **The speech score is the average over a section, not the peak.** The peak is close to 100% for most music too.
 
 ## Media
 

@@ -4,6 +4,8 @@ export const SAMPLE_RATE = 16_000;
 export interface Region {
   start: number;
   end: number;
+  /** From 0 to 1. Missing in results saved before the app recorded it. */
+  confidence?: number;
 }
 
 export interface Segment extends Region {

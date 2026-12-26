@@ -6,7 +6,7 @@ const MIN_CHUNK_SECONDS = 12;
 
 export function clampRegion(region: Region, duration: number): Region {
   const start = Math.min(Math.max(0, region.start), duration);
-  return { start, end: Math.min(Math.max(start, region.end), duration) };
+  return { ...region, start, end: Math.min(Math.max(start, region.end), duration) };
 }
 
 /** Sorts, then joins regions that overlap or have less than `gap` seconds between them. */
@@ -14,8 +14,13 @@ export function mergeRegions(regions: Region[], gap: number): Region[] {
   const merged: Region[] = [];
   for (const region of [...regions].sort((a, b) => a.start - b.start)) {
     const last = merged.at(-1);
-    if (last && region.start - last.end <= gap) last.end = Math.max(last.end, region.end);
-    else merged.push({ ...region });
+    if (last && region.start - last.end <= gap) {
+      if (last.confidence !== undefined && region.confidence !== undefined) {
+        const [a, b] = [last.end - last.start, region.end - region.start];
+        last.confidence = a + b > 0 ? (last.confidence * a + region.confidence * b) / (a + b) : last.confidence;
+      }
+      last.end = Math.max(last.end, region.end);
+    } else merged.push({ ...region });
   }
   return merged.filter((region) => region.end > region.start);
 }
@@ -76,6 +81,7 @@ export interface RawSegment {
   start: number | null;
   end: number | null;
   text: string;
+  confidence?: number | undefined;
 }
 
 /** Text such as "[BLANK_AUDIO]" or "(music)" describes a sound. It is not something anyone said. */
@@ -94,6 +100,8 @@ export function placeSegments(chunk: Region, raw: RawSegment[], idPrefix: string
     const wanted = segment.end !== null && segment.end > start ? segment.end : nextStart;
     const end = Math.min(Math.max(wanted, start), length);
     previousEnd = end;
-    return { id: `${idPrefix}-${index}`, start: chunk.start + start, end: chunk.start + end, text: segment.text };
+    const placed: Segment = { id: `${idPrefix}-${index}`, start: chunk.start + start, end: chunk.start + end, text: segment.text };
+    if (segment.confidence !== undefined) placed.confidence = segment.confidence;
+    return placed;
   });
 }

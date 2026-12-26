@@ -1,4 +1,5 @@
 import type { jsPDF } from 'jspdf';
+import { CHECK_LABELS, linesToCheck, showConfidence } from '../confidence';
 import { clock } from '../format';
 import type { AnalysisResult } from '../types';
 import { MISTAKES_NOTICE, describeFrame, summaryRows } from './shared';
@@ -132,12 +133,20 @@ export async function toPdf(result: AnalysisResult): Promise<Blob> {
   if (result.transcript || result.segments.length > 0) {
     page.heading('Transcript');
     if (result.segments.length === 0) page.text('No words were recognised.');
-    for (const s of result.segments) page.row(clock(s.start), s.text, 36);
+    const reasons = linesToCheck(result.segments);
+    for (const s of result.segments) {
+      page.row(clock(s.start), s.text, 36);
+      const reason = reasons.get(s.id);
+      if (!reason) continue;
+      const score = reason === 'unsure' ? ` (${showConfidence(s.confidence!)})` : '';
+      page.text(`${CHECK_LABELS[reason]}${score}`, { x: 36, size: 8, bold: true, colour: PLUM });
+      page.gap(1.2);
+    }
   }
   if (result.regions && result.regions.length > 0) {
     page.heading('Speech sections');
     for (const r of result.regions) {
-      page.row(clock(r.start), `to ${clock(r.end)}, ${(r.end - r.start).toFixed(1)} seconds`, 36);
+      page.row(clock(r.start), `to ${clock(r.end)}, ${(r.end - r.start).toFixed(1)} seconds${r.confidence === undefined ? '' : ` (${showConfidence(r.confidence)})`}`, 36);
     }
   }
   if (result.frames.length > 0) {
@@ -148,7 +157,7 @@ export async function toPdf(result: AnalysisResult): Promise<Blob> {
   }
   if (result.screenText.length > 0) {
     page.heading('On-screen text');
-    for (const t of result.screenText) page.row(clock(t.time), t.text.replace(/\s+/g, ' ').trim(), 36);
+    for (const t of result.screenText) page.row(clock(t.time), `${t.text.replace(/\s+/g, ' ').trim()} (${showConfidence(t.confidence)})`, 36);
   }
 
   const pages = doc.getNumberOfPages();

@@ -1,5 +1,6 @@
 import {
   LogLevel,
+  LogitsProcessor,
   Tensor,
   env,
   pipeline,
@@ -7,6 +8,7 @@ import {
   type ProgressInfo,
 } from '@huggingface/transformers';
 import { serve } from '../engines/protocol';
+import { scoreLines, type ScoredText } from '../lib/confidence';
 import { MODEL_CACHE, PRECISION, type Backend } from '../lib/models';
 import { placeSegments } from '../lib/regions';
 import { int16ToFloat } from '../lib/resample';
@@ -60,6 +62,50 @@ async function detectLanguage(asr: AutomaticSpeechRecognitionPipeline, audio: Fl
   return best.slice(2, -2);
 }
 
+/**
+ * Notes how likely the model thought each token was. Transformers.js does not report this, so one
+ * hook sees the scores before each choice and the other sees which token was chosen.
+ */
+class TokenScores extends LogitsProcessor {
+  readonly tokens: { id: number; logProb: number }[] = [];
+  private scores: ArrayLike<number> | null = null;
+  private logTotal = 0;
+
+  _call(_ids: bigint[][], logits: Tensor) {
+    const scores = logits.data as Float32Array;
+    let max = -Infinity;
+    for (const score of scores) if (score > max) max = score;
+    let total = 0;
+    for (const score of scores) total += Math.exp(score - max);
+    this.logTotal = max + Math.log(total);
+    this.scores = scores;
+    return logits;
+  }
+
+  readonly streamer = {
+    put: (ids: bigint[][]) => {
+      // The first call of each pass holds the prompt, which was not a choice.
+      if (!this.scores) return;
+      const id = Number(ids[0]!.at(-1));
+      this.tokens.push({ id, logProb: this.scores[id]! - this.logTotal });
+      this.scores = null;
+    },
+    end: () => {},
+  };
+}
+
+/** Groups tokens into the text between timestamps. Every ID from `firstSpecial` up is not text. */
+function betweenTimestamps(tokens: TokenScores['tokens'], firstSpecial: number, decode: (ids: number[]) => string): ScoredText[] {
+  const groups: TokenScores['tokens'][] = [[]];
+  for (const token of tokens) {
+    if (token.id >= firstSpecial) groups.push([]);
+    else groups.at(-1)!.push(token);
+  }
+  return groups
+    .filter((group) => group.length > 0)
+    .map((group) => ({ text: decode(group.map((t) => t.id)), logProbs: group.map((t) => t.logProb) }));
+}
+
 serve<WhisperPayload, WhisperPartial, WhisperResult>(async (payload, { progress, partial }) => {
   const { repo, revision, backend, base, chunks } = payload;
   env.logLevel = LogLevel.ERROR;
@@ -105,13 +151,24 @@ serve<WhisperPayload, WhisperPartial, WhisperResult>(async (payload, { progress,
     }
     for (const [index, { region, pcm }] of chunks.entries()) {
       progress('Transcribing', index, chunks.length);
-      const output = await asr(int16ToFloat(pcm), { language, task: 'transcribe', return_timestamps: true });
+      const scores = new TokenScores();
+      const output = await asr(int16ToFloat(pcm), {
+        language,
+        task: 'transcribe',
+        return_timestamps: true,
+        logits_processor: [scores],
+        streamer: scores.streamer,
+      } as object);
       const { chunks: found = [], text } = output as AsrOutput;
       const raw =
         found.length > 0
           ? found.map((c) => ({ start: c.timestamp[0], end: c.timestamp[1], text: c.text }))
           : [{ start: 0, end: null, text }];
-      partial({ segments: placeSegments(region, raw, String(index)) });
+      const eos = asr.model.generation_config!.eos_token_id as number | number[];
+      const written = betweenTimestamps(scores.tokens, [eos].flat()[0]!, (ids) => asr.tokenizer.decode(ids));
+      const confidence = scoreLines(raw.map((line) => line.text), written);
+      const scored = raw.map((line, i) => ({ ...line, confidence: confidence[i] }));
+      partial({ segments: placeSegments(region, scored, String(index)) });
     }
     progress('Transcribing', chunks.length, chunks.length);
     return { language };

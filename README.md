@@ -10,6 +10,7 @@ Finds the speech in audio and video, transcribes it with timestamps, and can che
 - Shows where speech is on a waveform, with the total and percentage.
 - Transcribes with Whisper. Click a line to play from there, or edit it.
 - For video, optionally marks faces and objects, and reads English on-screen text.
+- Shows how confident each tool was, and flags the transcript lines to check first.
 - Exports PDF, Excel, CSV, TXT, SRT, VTT and JSON.
 - Installs as an app, and works offline once the model you need has been downloaded.
 
@@ -55,6 +56,17 @@ vendor/models/  face and object detection models
 Each engine runs in its own worker and loads only when needed. Cancelling ends the worker. `src/engines/protocol.ts` defines the messages, and `src/app/controller.ts` holds the logic, separate from React.
 
 The reasons behind these choices are in [DECISIONS.md](DECISIONS.md). Licences are in [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## Confidence
+
+Each tool reports how sure it was. This is **not** accuracy, which can only be measured against a transcript a person has checked.
+
+- **Transcript lines** are flagged when Whisper scored them under 70%, or when the text repeats itself. Whisper is often over 90% confident when it gets stuck repeating a phrase.
+- **Lines without a flag can still be wrong.** In testing, about half of them contained at least one wrong word.
+- **Speech sections** that score low are often music. In testing, clear speech averaged 79% to 87%, and four music clips averaged 28% to 65%.
+- Faces, objects and on-screen text show the detector's own score. No cut-off has been tested for them.
+
+[DECISIONS.md](DECISIONS.md) explains how this was tested.
 
 ## Limits
 

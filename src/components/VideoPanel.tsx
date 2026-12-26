@@ -1,6 +1,7 @@
 import type { Controller } from '../app/controller';
 import type { AppState } from '../app/store';
 import type { VideoOptions } from '../engines/video';
+import { showConfidence } from '../lib/confidence';
 import { describeFrame } from '../lib/export/shared';
 import { clock } from '../lib/format';
 import { Card } from './ui';
@@ -72,14 +73,14 @@ export function VideoPanel({ state, controller, options, onOptions, onPlay }: Pr
       {frames.length > 0 && (
         <Results title="Faces and objects" rows={frames.map((f) => ({ time: f.time, text: describeFrame(f) }))} canPlay={canPlay} onPlay={onPlay} />
       )}
-      {screenText.length > 0 && <Results title="On-screen text" rows={screenText} canPlay={canPlay} onPlay={onPlay} />}
+      {screenText.length > 0 && <Results title="On-screen text" rows={screenText.map((t) => ({ ...t, note: `${showConfidence(t.confidence)} confident` }))} canPlay={canPlay} onPlay={onPlay} />}
     </Card>
   );
 }
 
 interface ResultsProps {
   title: string;
-  rows: { time: number; text: string }[];
+  rows: { time: number; text: string; note?: string }[];
   canPlay: boolean;
   onPlay: (time: number) => void;
 }
@@ -93,7 +94,10 @@ function Results({ title, rows, canPlay, onPlay }: ResultsProps) {
           <li key={row.time}>
             <button type="button" className="line" disabled={!canPlay} onClick={() => onPlay(row.time)}>
               <span className="time">{clock(row.time)}</span>
-              <span className="pre">{row.text}</span>
+              <span className="pre">
+                {row.text}
+                {row.note && <small>{row.note}</small>}
+              </span>
             </button>
           </li>
         ))}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ConfidencePanel } from '../components/ConfidencePanel';
 import { ExportPanel } from '../components/ExportPanel';
 import { InputPanel } from '../components/InputPanel';
 import { Player } from '../components/Player';
@@ -211,6 +212,7 @@ function Workspace({ state, controller }: { state: AppState; controller: Control
           {media.kind === 'video' && (
             <VideoPanel state={state} controller={controller} options={options} onOptions={setOptions} onPlay={playFrom} />
           )}
+          {state.analysedAt && <ConfidencePanel state={state} />}
           {state.analysedAt && <ExportPanel state={state} controller={controller} />}
         </>
       )}

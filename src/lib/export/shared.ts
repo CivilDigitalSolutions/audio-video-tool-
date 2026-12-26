@@ -1,3 +1,4 @@
+import { CONFIDENCE_NOTE, confidenceSummary, describeConfidence, showConfidence } from '../confidence';
 import { clock } from '../format';
 import { totalSpeech } from '../regions';
 import type { AnalysisResult, VisionFrame } from '../types';
@@ -5,15 +6,19 @@ import type { AnalysisResult, VisionFrame } from '../types';
 export const MISTAKES_NOTICE =
   'Produced automatically on this device. It may contain mistakes, so check it against the recording.';
 
-/** "2 faces, person, tie" */
+/** "2 faces (94%, 71%), person (89%)". The percentages are how sure the detector was. */
 export function describeFrame(frame: VisionFrame): string {
-  const counts = new Map<string, number>();
-  for (const { kind, label } of frame.detections) {
+  const groups = new Map<string, number[]>();
+  for (const { kind, label, score } of frame.detections) {
     const name = kind === 'face' ? 'face' : label;
-    counts.set(name, (counts.get(name) ?? 0) + 1);
+    groups.set(name, [...(groups.get(name) ?? []), score]);
   }
-  return [...counts]
-    .map(([name, n]) => (name === 'face' ? `${n} ${n === 1 ? 'face' : 'faces'}` : n > 1 ? `${name} (${n})` : name))
+  return [...groups]
+    .map(([name, scores]) => {
+      const n = scores.length;
+      const what = name === 'face' ? `${n} ${n === 1 ? 'face' : 'faces'}` : n > 1 ? `${n} × ${name}` : name;
+      return `${what} (${scores.map(showConfidence).join(', ')})`;
+    })
     .join(', ');
 }
 
@@ -40,5 +45,8 @@ export function summaryRows(result: AnalysisResult): [string, string][] {
   }
   if (result.frames.length > 0) rows.push(['Video frames with detections', String(result.frames.length)]);
   if (result.screenText.length > 0) rows.push(['On-screen text entries', String(result.screenText.length)]);
+  const confidence = confidenceSummary(result);
+  for (const tool of confidence) rows.push([`${tool.tool} confidence`, describeConfidence(tool)]);
+  if (confidence.length > 0) rows.push(['About confidence', CONFIDENCE_NOTE]);
   return rows;
 }

@@ -1,3 +1,4 @@
+import { UserError } from '../lib/errors';
 import { cacheEngine, engineBase, type Backend, type WhisperModel } from '../lib/models';
 import { chunkForWhisper } from '../lib/regions';
 import { SAMPLE_RATE, type Region } from '../lib/types';
@@ -30,6 +31,12 @@ export async function transcribe(
       { repo: model.repo, revision: model.revision, backend, base: engineBase(engine), chunks, language },
       { ...options, transfer: chunks.map((chunk) => chunk.pcm.buffer) },
     );
+  } catch (error) {
+    // Transformers.js puts the status in its message: "Error (429) occurred while trying to load file".
+    if (error instanceof Error && /Error \((429|5\d\d)\)/.test(error.message)) {
+      throw new UserError('model-busy', 'Hugging Face is too busy to send the speech model.', 'Wait a few minutes, then try again.');
+    }
+    throw error;
   } finally {
     client.dispose();
   }

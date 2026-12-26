@@ -21,7 +21,7 @@ export async function mockWhisper(context: BrowserContext, { delay = 50 } = {}) 
             await wait(${delay});
             self.postMessage({ id, type: 'progress', stage: 'Transcribing', done: i, total });
             const text = 'Test line ' + (i + 1) + ' <img src=x onerror=alert(1)>';
-            self.postMessage({ id, type: 'partial', value: { segments: [{ id: String(i), start: region.start, end: region.end, text }] } });
+            self.postMessage({ id, type: 'partial', value: { segments: [{ id: String(i), start: region.start, end: region.end, text, confidence: i === 1 ? 0.41 : 0.92 }] } });
           }
           self.postMessage({ id, type: 'complete', value: { language: payload.language ?? 'en' } });
         };

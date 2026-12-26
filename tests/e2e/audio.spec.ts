@@ -25,6 +25,18 @@ test('finds speech, transcribes, plays from a line, edits, exports, saves and de
   await expect(lines.first()).toContainText('<img src=x onerror=alert(1)>');
   await expect(page.getByText('English (detected automatically)')).toBeVisible();
 
+  // The stand-in is unsure of its second line.
+  await expect(lines.first()).toContainText('92% confident');
+  await expect(lines.nth(1)).toContainText('Check: Whisper was unsure');
+  await expect(page.getByRole('row', { name: /^Transcript/ })).toContainText(/1 to check first.*41%/);
+  await expect(page.getByRole('row', { name: /^Speech detection/ })).toContainText(/\d+%/);
+  const total = await lines.count();
+  await page.getByLabel(/Show only the lines to check first/).check();
+  await expect(lines).toHaveCount(1);
+  await expect(lines).toContainText('Test line 2');
+  await page.getByLabel(/Show only the lines to check first/).uncheck();
+  await expect(lines).toHaveCount(total);
+
   // Passages start at 5, 26 and 47 seconds. Every line must fall inside one of them.
   for (const text of await lines.locator('.time').allTextContents()) {
     const seconds = Number(text.split(':')[0]) * 60 + Number(text.split(':')[1]);
@@ -99,6 +111,15 @@ test('cancelling stops the worker and keeps finished lines', async ({ page, cont
   await page.waitForTimeout(2000);
   await expect(lines).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Transcribe again' })).toBeEnabled();
+});
+
+test('a busy download site gives a clear message', async ({ page, context }) => {
+  await context.route(/^https:\/\/huggingface\.co\//, (route) => route.fulfill({ status: 429, headers: { 'Access-Control-Allow-Origin': '*' }, body: '' }));
+  await page.goto('./');
+  await openFile(page, 'speech.wav');
+  await idle(page);
+  await transcribe(page);
+  await expect(page.getByRole('alert')).toContainText('Hugging Face is too busy to send the speech model. Wait a few minutes');
 });
 
 test('a silent file says so and does not offer transcription', async ({ page }) => {

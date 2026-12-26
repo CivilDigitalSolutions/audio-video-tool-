@@ -8,7 +8,7 @@ import { languageName } from '../lib/languages';
 import { MODELS, isModelDownloaded, removeModels, type Backend } from '../lib/models';
 import { computePeaks } from '../lib/resample';
 import { deleteAllResults, deleteResult, listResults, saveResult, storageUsed } from '../lib/storage';
-import { SAMPLE_RATE, type AnalysisResult, type SavedResult } from '../lib/types';
+import { SAMPLE_RATE, type AnalysisResult, type SavedResult, type Segment } from '../lib/types';
 import { INITIAL, Store, type Job } from './store';
 
 const PEAKS = 800;
@@ -194,9 +194,13 @@ export class Controller {
     });
 
   editSegment = (id: string, text: string) => {
-    const segments = this.store.get().segments.map((s) =>
-      s.id === id && s.text !== text ? { ...s, text, edited: true } : s,
-    );
+    const segments = this.store.get().segments.map((s) => {
+      if (s.id !== id || s.text === text) return s;
+      // The score was for the words Whisper wrote, not the corrected ones.
+      const edited: Segment = { ...s, text, edited: true };
+      delete edited.confidence;
+      return edited;
+    });
     this.store.set({ segments, savedId: null });
   };
 

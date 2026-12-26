@@ -18,6 +18,11 @@ for (const model of ['tiny', 'base']) test(`Whisper ${model} transcribes a one-m
   console.log(`Transcribed in ${Math.round((Date.now() - started) / 1000)} seconds, including the download (${model})`);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByText('English (detected automatically)')).toBeVisible();
+  const scores = await page.getByRole('row', { name: /^Transcript/ }).textContent();
+  console.log(`${model}: ${scores}`);
+  // Every line must have been matched to its score, on a clear recording Whisper knows well.
+  const lineCount = await page.getByRole('list', { name: 'Transcript lines' }).getByRole('listitem').count();
+  await expect(page.getByText(/\d+% confident/)).toHaveCount(lineCount);
 
   const lines = page.getByRole('list', { name: 'Transcript lines' }).getByRole('listitem');
   const rows = await lines.locator('button.line').allInnerTexts();
