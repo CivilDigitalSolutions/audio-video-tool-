@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { CCTV_NOTICE, cctvCsv, cctvJson, fileState } from '../../src/lib/export/cctv';
 import { roughTime } from '../../src/lib/format';
 import { GRID, MotionFinder, closeUps, expand, withoutRepeats } from '../../src/lib/motion';
+import { NO_FILTER, applyFilter, inArea, inHours, upgrade } from '../../src/lib/review';
 import { LONGEST, SightingTracker, realTime, sightingTimes } from '../../src/lib/sightings';
 import type { CctvFile, CctvResult } from '../../src/lib/types';
 
@@ -101,13 +102,54 @@ describe('sightings', () => {
   });
 });
 
-const file: CctvFile = { id: 'a', name: '=cmd|gate.mp4', size: 1, duration: 7200, startedAt: '2026-03-28T23:30', scannedTo: 7200, finished: true, unreadable: 0, problem: null };
+const file: CctvFile = { id: 'a', name: '=cmd|gate.mp4', size: 1, duration: 7200, startedAt: '2026-03-28T23:30', scannedTo: 7200, finished: true, unreadable: 0, problem: null, area: { x: 0.1, y: 0.2, width: 0.3, height: 0.4 }, modified: '', sha256: 'abc123', scannedWith: 'App 1' };
 const result: CctvResult = {
-  settings: { interval: 1, sensitivity: 'normal' },
+  settings: { interval: 1, sensitivity: 'normal', fingerprints: true },
   files: [file, { ...file, id: 'b', name: 'yard.mp4', finished: false, scannedTo: 60, unreadable: 10, startedAt: '' }],
-  sightings: [{ id: 'a-1', fileId: 'a', start: 3600, end: 3605.5, people: 2, confidence: 0.812, picture: 'data:image/jpeg;base64,AAAA' }],
+  sightings: [{ id: 'a-1', fileId: 'a', start: 3600, end: 3605.5, people: 2, confidence: 0.812, picture: 'data:image/jpeg;base64,AAAA', review: { decision: 'relevant', note: '=1+1', who: 'A Reviewer', at: '2026-03-30T10:05:00.000Z' } }],
   scannedAt: '2026-03-30T10:00:00.000Z',
+  log: [{ at: '2026-03-30T10:05:00.000Z', who: '', action: 'Decision', detail: '=evil' }],
+  reviewer: '',
 };
+const report = { result, filter: { ...NO_FILTER, from: '18:00' }, total: 5 };
+
+describe('areas and filters', () => {
+  const at = (start: number, end = start) => ({ ...result.sightings[0]!, start, end });
+  const evening = { startedAt: '2026-01-31T17:00' };
+
+  test('an area counts people who are partly in it, or who fill it', () => {
+    const door = { x: 0.5, y: 0.2, width: 0.1, height: 0.3 };
+    expect(inArea({ x: 0.52, y: 0.25, width: 0.05, height: 0.2 }, door)).toBe(true);
+    expect(inArea({ x: 0.4, y: 0.1, width: 0.4, height: 0.8 }, door)).toBe(true);
+    expect(inArea({ x: 0.59, y: 0.25, width: 0.1, height: 0.2 }, door)).toBe(false);
+    expect(inArea({ x: 0.1, y: 0.2, width: 0.1, height: 0.3 }, door)).toBe(false);
+  });
+
+  test('filters by the recorder clock, including past midnight', () => {
+    expect(inHours(at(1800), evening, '18:00', '06:00')).toBe(false);
+    expect(inHours(at(1800, 3700), evening, '18:00', '06:00')).toBe(true);
+    expect(inHours(at(8 * 3600), evening, '18:00', '06:00')).toBe(true);
+    expect(inHours(at(13 * 3600), evening, '18:00', '06:00')).toBe(false);
+    expect(inHours(at(3 * 3600), evening, '', '18:00')).toBe(false);
+    expect(inHours(at(0), { startedAt: '' }, '18:00', '')).toBeNull();
+  });
+
+  test('says how many sightings a time filter hides for want of a start time', () => {
+    const files = [file, { ...file, id: 'b', startedAt: '' }];
+    const sightings = [at(3600), { ...at(5), fileId: 'b' }];
+    expect(applyFilter(sightings, files, NO_FILTER)).toMatchObject({ shown: sightings, unknownTime: 0 });
+    expect(applyFilter(sightings, files, { ...NO_FILTER, from: '00:00', to: '01:00' })).toEqual({ shown: [sightings[0]], unknownTime: 1 });
+    expect(applyFilter(sightings, files, { ...NO_FILTER, decision: 'open' }).shown).toEqual([]);
+  });
+
+  test('opens scans saved before reviews existed', () => {
+    const old = JSON.parse(JSON.stringify(result));
+    delete old.log;
+    delete old.files[0].area;
+    expect(upgrade(old)).toMatchObject({ log: [], reviewer: '' });
+    expect(upgrade(old).files[0]!.area).toBeNull();
+  });
+});
 
 describe('recorder times and exports', () => {
   test('works out the recorder time, whatever time zone the computer is in', () => {
@@ -125,12 +167,18 @@ describe('recorder times and exports', () => {
   });
 
   test('CSV and JSON carry the limits, disarm formulas and leave out pictures', () => {
-    const csv = cctvCsv(result);
+    const csv = cctvCsv(report);
     expect(csv).toContain("'=cmd|gate.mp4,1:00:00,1:00:05,3600,3605.5,\"29 Mar 2026, 00:30:00\",2,0.81");
     expect(csv).toContain('does not prove that nobody was there');
     expect(csv).not.toContain('base64');
-    const json = JSON.parse(cctvJson(result));
-    expect(json.notice).toBe(CCTV_NOTICE);
+    expect(csv).toContain("Relevant,'=1+1,A Reviewer");
+    expect(csv).toContain('1 of 5. Filtered by: recorder time 18:00 to 24:00');
+    expect(csv).toContain('SHA-256: abc123');
+    expect(csv).toContain('10% from left, 20% from top, 30% wide, 40% high');
+    expect(csv).toContain('not protected against deliberate tampering');
+    const json = JSON.parse(cctvJson(report));
+    expect(json.notice).toContain(CCTV_NOTICE);
+    expect(json.log).toHaveLength(1);
     expect(json.sightings[0]).not.toHaveProperty('picture');
     expect(json.sightings[0].people).toBe(2);
   });

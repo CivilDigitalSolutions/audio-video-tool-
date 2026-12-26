@@ -7,6 +7,7 @@ import { clock, fileSize, spokenDuration } from '../lib/format';
 import { languageName } from '../lib/languages';
 import { MODELS, isModelDownloaded, pruneModels, removeModels, type Backend } from '../lib/models';
 import { computePeaks } from '../lib/resample';
+import { NO_FILTER, upgrade } from '../lib/review';
 import { deleteAllResults, deleteResult, listResults, saveResult, storageUsed } from '../lib/storage';
 import { SAMPLE_RATE, type AnalysisResult, type CctvResult, type SavedResult, type Segment } from '../lib/types';
 import { CctvController } from './cctv';
@@ -20,9 +21,9 @@ export class Controller {
   readonly cctv = new CctvController(
     this.store,
     (stage, failed, work) => this.job('cctv', stage, failed, work),
-    (stage, done, total, secondsLeft) => {
+    (stage, done, total, { secondsLeft, bytes = false } = {}) => {
       const { job } = this.store.get();
-      if (job) this.store.set({ job: { kind: 'cctv', stage, done, total, bytes: false, secondsLeft } });
+      if (job) this.store.set({ job: { kind: 'cctv', stage, done, total, bytes, secondsLeft } });
     },
   );
   private pcm: Int16Array | null = null;
@@ -236,7 +237,7 @@ export class Controller {
     if (this.store.get().job) return;
     this.release();
     if (saved.cctv) {
-      this.store.set({ cctv: { ...saved.cctv, urls: {} }, savedId: saved.id });
+      this.store.set({ cctv: { ...upgrade(saved.cctv), urls: {}, filter: NO_FILTER }, savedId: saved.id });
       return;
     }
     this.store.set({

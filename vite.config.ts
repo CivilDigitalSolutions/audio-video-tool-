@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
@@ -8,6 +10,18 @@ import { engineDirs, vadOrt } from './scripts/engines.mjs';
 // The repository name really does end in a hyphen.
 const BASE = '/audio-video-tool-/';
 const APP_NAME = 'Civil Transcribe';
+
+/** Printed in CCTV reports, so a result can be traced to the exact code that made it. */
+function appVersion() {
+  const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
+  try {
+    const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+    const changed = git('status', '--porcelain', '--untracked-files=no') ? ', modified' : '';
+    return `${version} (${git('rev-parse', '--short=10', 'HEAD')}${changed})`;
+  } catch {
+    return version;
+  }
+}
 
 const CSP = [
   "default-src 'none'",
@@ -69,6 +83,7 @@ export default defineConfig({
   define: {
     __ENGINE_DIRS__: JSON.stringify(engineDirs),
     __APP_NAME__: JSON.stringify(APP_NAME),
+    __APP_VERSION__: JSON.stringify(appVersion()),
   },
   resolve: {
     // Stops bundlers inlining or emitting ONNX Runtime's WASM. We self-host it in engines/.

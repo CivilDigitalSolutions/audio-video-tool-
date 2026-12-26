@@ -6,7 +6,7 @@ const SHIPPED = [
   'react', 'react-dom', 'scheduler', '@huggingface/transformers', '@huggingface/jinja', '@huggingface/tokenizers',
   'onnxruntime-web', 'onnxruntime-common', '@ricky0123/vad-web', '@mediapipe/tasks-vision', 'tesseract.js',
   'tesseract.js-core', '@tesseract.js-data/eng', 'wasm-feature-detect', 'idb', 'mediabunny', 'jspdf', 'fflate',
-  'fast-png', 'write-excel-file', 'workbox-core',
+  'fast-png', 'write-excel-file', 'hash-wasm', 'workbox-core',
 ];
 const NO_FILE = {
   '@ricky0123/vad-web': 'ISC licence. Copyright the @ricky0123/vad contributors. https://github.com/ricky0123/vad',

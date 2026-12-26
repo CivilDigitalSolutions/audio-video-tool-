@@ -16,6 +16,7 @@ Licences were checked on 26 December 2026. All of them allow this use, including
 | idb | Saved results | ISC |
 | jsPDF | PDF export | MIT |
 | write-excel-file | Excel export | MIT |
+| hash-wasm | SHA-256 fingerprints | MIT |
 | wasm-feature-detect | Choosing the Tesseract build | Apache-2.0 |
 | Workbox, through `vite-plugin-pwa` | Offline use | MIT |
 

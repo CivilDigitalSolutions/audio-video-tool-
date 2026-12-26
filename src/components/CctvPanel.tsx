@@ -1,13 +1,15 @@
-import { memo, useCallback, useRef, useState } from 'react';
-import type { CctvState } from '../app/cctv';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import type { CctvController, CctvState } from '../app/cctv';
 import type { Controller } from '../app/controller';
 import type { AppState, Notice } from '../app/store';
 import { showConfidence } from '../lib/confidence';
 import { downloadBlob } from '../lib/export';
 import { CCTV_FORMATS, buildCctvExport, fileState, type CctvFormat } from '../lib/export/cctv';
 import { clock, fileSize } from '../lib/format';
+import { DECISIONS, DECISION_LABELS, NO_FILTER, applyFilter, describeArea } from '../lib/review';
 import { peopleSeen, realTime, sightingTimes } from '../lib/sightings';
-import type { CctvFile, CctvSettings, Sighting } from '../lib/types';
+import type { CctvFile, CctvSettings, LogEntry, ReviewFilter, Sighting } from '../lib/types';
+import { AreaPicker } from './AreaPicker';
 import { Card, NoticeBox } from './ui';
 
 function FilePicker({ label, primary, busy, onFiles }: { label: string; primary?: boolean; busy: boolean; onFiles: (files: File[]) => void }) {
@@ -48,10 +50,13 @@ export function CctvStart({ busy, onFiles }: { busy: boolean; onFiles: (files: F
 }
 
 export function CctvPanel({ cctv, state, controller }: { cctv: CctvState; state: AppState; controller: Controller }) {
-  const { files, sightings, settings, urls, scannedAt } = cctv;
+  const { files, sightings, settings, urls, scannedAt, filter, reviewer, log } = cctv;
   const { job } = state;
   const [playing, setPlaying] = useState<{ fileId: string; time: number; turn: number } | null>(null);
   const player = useRef<HTMLDivElement>(null);
+  const [large, setLarge] = useState(false);
+  const { shown, unknownTime } = useMemo(() => applyFilter(sightings, files, filter), [sightings, files, filter]);
+  const reviewed = sightings.filter((s) => s.review?.decision).length;
   const started = files.some((f) => f.scannedTo > 0);
   const waiting = files.filter((f) => !f.finished && !f.problem);
   const ready = waiting.some((f) => urls[f.id]);
@@ -62,7 +67,6 @@ export function CctvPanel({ cctv, state, controller }: { cctv: CctvState; state:
     setPlaying((last) => ({ fileId: sighting.fileId, time: Math.max(0, sighting.start - 2), turn: (last?.turn ?? 0) + 1 }));
     player.current?.scrollIntoView({ block: 'nearest' });
   }, []);
-  const { removeSighting } = controller.cctv;
   const playingUrl = playing && urls[playing.fileId];
 
   return (
@@ -72,7 +76,7 @@ export function CctvPanel({ cctv, state, controller }: { cctv: CctvState; state:
         {missing && <p>The footage is not stored with saved results. Add the same files again to play them.</p>}
         <ul className="saved" aria-label="CCTV files to scan">
           {files.map((file) => (
-            <FileRow key={file.id} file={file} busy={!!job} controller={controller} />
+            <FileRow key={file.id} file={file} busy={!!job} several={files.length > 1} controller={controller.cctv} />
           ))}
         </ul>
         <div className="row">
@@ -107,15 +111,54 @@ export function CctvPanel({ cctv, state, controller }: { cctv: CctvState; state:
               <Player key={playing.fileId} url={playingUrl} name={files.find((f) => f.id === playing.fileId)?.name ?? ''} time={playing.time} turn={playing.turn} />
             )}
           </div>
-          {sightings.length > 0 && <Sightings busy={!!job} sightings={sightings} files={files} urls={urls} onPlay={play} onRemove={removeSighting} />}
+          {sightings.length > 0 && (
+            <>
+              <div className="fields">
+                <label>
+                  Reviewer’s name
+                  <input type="text" maxLength={100} value={reviewer} autoComplete="name" onChange={(event) => controller.cctv.setReviewer(event.target.value)} />
+                </label>
+                <p className="summary muted">Shown beside each decision. The app does not check who you are.</p>
+              </div>
+              <Filters filter={filter} onChange={controller.cctv.setFilter} />
+              <div className="row">
+                <p role="status" className="summary" data-testid="shown-count">
+                  Showing {shown.length} of {sightings.length}. {reviewed} reviewed.
+                </p>
+                {filter !== NO_FILTER && (
+                  <button type="button" className="quiet" onClick={() => controller.cctv.setFilter(NO_FILTER)}>
+                    Show everything
+                  </button>
+                )}
+                <button type="button" aria-pressed={large} onClick={() => setLarge(!large)}>
+                  Contact sheet
+                </button>
+              </div>
+              {unknownTime > 0 && (
+                <p className="flag">
+                  {unknownTime} {unknownTime === 1 ? 'sighting is' : 'sightings are'} hidden because the file has no start time. Enter when it started
+                  recording, above.
+                </p>
+              )}
+              {shown.length > 0 && (
+                <Sightings busy={!!job} large={large} sightings={shown} files={files} urls={urls} controller={controller.cctv} onPlay={play} />
+              )}
+            </>
+          )}
         </Card>
       )}
       {scannedAt && <CctvExport state={state} controller={controller} />}
+      {log.length > 0 && (
+        <Card title="Record">
+          <ReviewLog log={log} />
+        </Card>
+      )}
     </>
   );
 }
 
-function FileRow({ file, busy, controller }: { file: CctvFile; busy: boolean; controller: Controller }) {
+function FileRow({ file, busy, several, controller }: { file: CctvFile; busy: boolean; several: boolean; controller: CctvController }) {
+  const [choosing, setChoosing] = useState(false);
   return (
     <li className="footage">
       <div>
@@ -125,6 +168,8 @@ function FileRow({ file, busy, controller }: { file: CctvFile; busy: boolean; co
           {fileSize(file.size)}
         </p>
         <p className={file.problem ? 'flag' : 'muted'}>{fileState(file)}</p>
+        {!file.problem && <p className="muted">Area: {describeArea(file.area)}</p>}
+        {file.sha256 && <p className="muted code">SHA-256 {file.sha256}</p>}
       </div>
       {!file.problem && (
         <label>
@@ -134,11 +179,17 @@ function FileRow({ file, busy, controller }: { file: CctvFile; busy: boolean; co
             step="1"
             value={file.startedAt}
             aria-label={`When ${file.name} started recording`}
-            onChange={(event) => controller.cctv.setStart(file.id, event.target.value)}
+            onChange={(event) => controller.setStart(file.id, event.target.value)}
           />
         </label>
       )}
-      <button type="button" className="quiet" disabled={busy} aria-label={`Remove ${file.name}`} onClick={() => controller.cctv.remove(file.id)}>
+      {!file.problem && file.scannedTo === 0 && (
+        <button type="button" disabled={busy} aria-label={`Choose an area in ${file.name}`} onClick={() => setChoosing(true)}>
+          Choose area
+        </button>
+      )}
+      {choosing && <AreaPicker file={file} several={several} controller={controller} onClose={() => setChoosing(false)} />}
+      <button type="button" className="quiet" disabled={busy} aria-label={`Remove ${file.name}`} onClick={() => controller.remove(file.id)}>
         Remove
       </button>
     </li>
@@ -167,6 +218,17 @@ function Settings({ settings, disabled, onChange }: { settings: CctvSettings; di
           <option value="normal">Normal</option>
           <option value="high">High, finds more but with more false alarms</option>
         </select>
+      </label>
+      <label className="check whole">
+        <input
+          type="checkbox"
+          checked={settings.fingerprints}
+          disabled={disabled}
+          onChange={(event) => onChange({ ...settings, fingerprints: event.target.checked })}
+        />
+        <span>
+          Make a fingerprint of each file first <small>A SHA-256 code for the report, which shows later whether the file has changed.</small>
+        </span>
       </label>
     </div>
   );
@@ -204,26 +266,28 @@ function Player({ url, name, time, turn }: { url: string; name: string; time: nu
 
 interface SightingsProps {
   busy: boolean;
+  large: boolean;
   sightings: Sighting[];
   files: CctvFile[];
   urls: Record<string, string>;
+  controller: CctvController;
   onPlay: (sighting: Sighting) => void;
-  onRemove: (id: string) => void;
 }
 
 /** Kept from redrawing on every progress update, because there can be hundreds of pictures. */
-const Sightings = memo(function Sightings({ busy, sightings, files, urls, onPlay, onRemove }: SightingsProps) {
+const Sightings = memo(function Sightings({ busy, large, sightings, files, urls, controller, onPlay }: SightingsProps) {
   const byId = new Map(files.map((f) => [f.id, f]));
   return (
-    <ol className="lines sightings" aria-label="Sightings">
+    <ol className={`lines sightings ${large ? 'sheet' : ''}`} aria-label="Sightings">
       {sightings.map((s) => {
         const file = byId.get(s.fileId);
         const real = realTime(file, s.start);
         const times = sightingTimes(s);
+        const { decision = null, note = '', who = '', at = '' } = s.review ?? {};
         return (
-          <li key={s.id}>
+          <li key={s.id} data-decision={decision ?? 'open'}>
             <button type="button" className="line" disabled={!urls[s.fileId]} onClick={() => onPlay(s)}>
-              {s.picture && <img src={s.picture} alt="" width="160" height="90" loading="lazy" decoding="async" />}
+              {s.picture && <img src={s.picture} alt="" width="640" height="360" loading="lazy" decoding="async" />}
               <span>
                 <span className="time">{times}</span>
                 {real && <span className="words">{real}</span>}
@@ -233,9 +297,34 @@ const Sightings = memo(function Sightings({ busy, sightings, files, urls, onPlay
                 </small>
               </span>
             </button>
-            <button type="button" className="quiet" disabled={busy} aria-label={`Remove the sighting at ${times}`} onClick={() => onRemove(s.id)}>
-              Remove
-            </button>
+            <div className="review" role="group" aria-label={`Review of ${times}${files.length > 1 && file ? `, ${file.name}` : ''}`}>
+              <div className="row">
+                {DECISIONS.map((id) => (
+                  <button key={id} type="button" aria-pressed={decision === id} onClick={() => controller.review(s.id, { decision: decision === id ? null : id })}>
+                    {DECISION_LABELS[id]}
+                  </button>
+                ))}
+                <button type="button" className="quiet" disabled={busy || !urls[s.fileId]} onClick={() => void controller.saveClip(s.id)}>
+                  Save clip
+                </button>
+              </div>
+              <input
+                type="text"
+                aria-label="Note"
+                placeholder="Add a note"
+                maxLength={500}
+                key={note}
+                defaultValue={note}
+                onBlur={(event) => controller.review(s.id, { note: event.target.value.trim() })}
+                onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
+              />
+              {at && (
+                <small>
+                  Reviewed {new Date(at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
+                  {who && ` by ${who}`}
+                </small>
+              )}
+            </div>
           </li>
         );
       })}
@@ -243,17 +332,65 @@ const Sightings = memo(function Sightings({ busy, sightings, files, urls, onPlay
   );
 });
 
+function Filters({ filter, onChange }: { filter: ReviewFilter; onChange: (filter: ReviewFilter) => void }) {
+  return (
+    <div className="fields">
+      <label>
+        Show
+        <select value={filter.decision} onChange={(event) => onChange({ ...filter, decision: event.target.value as ReviewFilter['decision'] })}>
+          <option value="all">All sightings</option>
+          <option value="open">Not reviewed yet</option>
+          {DECISIONS.map((id) => (
+            <option key={id} value={id}>
+              {DECISION_LABELS[id]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        From, on the recorder’s clock
+        <input type="time" value={filter.from} onChange={(event) => onChange({ ...filter, from: event.target.value })} />
+      </label>
+      <label>
+        To, on the recorder’s clock
+        <input type="time" value={filter.to} onChange={(event) => onChange({ ...filter, to: event.target.value })} />
+      </label>
+    </div>
+  );
+}
+
+function ReviewLog({ log }: { log: LogEntry[] }) {
+  return (
+    <details>
+      <summary>Review log, {log.length} {log.length === 1 ? 'entry' : 'entries'}</summary>
+      <ol className="lines log" aria-label="Review log">
+        {log.map((entry, index) => (
+          <li key={index}>
+            <span>
+              <strong>{entry.action}</strong>
+              {entry.detail && `: ${entry.detail}`}
+              <small>
+                {new Date(entry.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'medium' })}, {entry.who || 'no name given'}
+              </small>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
 function CctvExport({ state, controller }: { state: AppState; controller: Controller }) {
   const [working, setWorking] = useState<CctvFormat | null>(null);
   const [error, setError] = useState<Notice | null>(null);
   const { job, savedId } = state;
   const run = async (format: CctvFormat) => {
-    const result = controller.cctv.result();
-    if (!result) return;
+    const report = controller.cctv.report(CCTV_FORMATS.find((f) => f.id === format)!.label);
+    if (!report) return;
     setWorking(format);
     setError(null);
     try {
-      downloadBlob(await buildCctvExport(result, format), `cctv-scan-${result.scannedAt.slice(0, 10)}.${format}`);
+      downloadBlob(await buildCctvExport(report, format), `cctv-scan-${report.result.scannedAt.slice(0, 10)}.${format}`);
     } catch (failure) {
       console.error(failure);
       setError({ what: 'That file could not be created.', action: 'Try another format, or save the results on this device first.', tone: 'error' });
@@ -262,7 +399,7 @@ function CctvExport({ state, controller }: { state: AppState; controller: Contro
   };
   return (
     <Card title="Export and save">
-      <p>Remove any false alarms from the list first. The PDF includes the pictures.</p>
+      <p>Exports hold the sightings shown above, with the decisions, notes, file fingerprints and review log. The PDF includes the pictures.</p>
       <div className="row" role="group" aria-label="Export formats">
         {CCTV_FORMATS.map(({ id, label }) => (
           <button key={id} type="button" disabled={!!job || !!working} onClick={() => void run(id)}>

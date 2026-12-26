@@ -62,6 +62,8 @@ export interface CctvSettings {
   /** Seconds between the pictures that are checked. */
   interval: number;
   sensitivity: 'normal' | 'high';
+  /** Makes a SHA-256 of each file before scanning it. */
+  fingerprints: boolean;
 }
 
 export interface CctvFile {
@@ -78,6 +80,37 @@ export interface CctvFile {
   unreadable: number;
   /** Why the file cannot be scanned. */
   problem: string | null;
+  /** Only people inside this area are listed. Null means the whole picture. */
+  area: Box | null;
+  /** When the file says it was last changed, as an ISO date. */
+  modified: string;
+  sha256: string | null;
+  /** The app version and detector that scanned it. */
+  scannedWith: string;
+}
+
+export type Decision = 'relevant' | 'again' | 'no' | 'mistake';
+
+export interface Review {
+  decision: Decision | null;
+  note: string;
+  who: string;
+  at: string;
+}
+
+/** One line of the record of what was done, when, and by whom. Lines are only ever added. */
+export interface LogEntry {
+  at: string;
+  who: string;
+  action: string;
+  detail: string;
+}
+
+export interface ReviewFilter {
+  /** Recorder times such as "18:00". Empty means no limit. */
+  from: string;
+  to: string;
+  decision: Decision | 'all' | 'open';
 }
 
 /** A stretch of time with at least one person in view. */
@@ -91,6 +124,7 @@ export interface Sighting {
   confidence: number;
   /** The clearest picture, as a small JPEG data URL. */
   picture: string | null;
+  review?: Review;
 }
 
 export interface CctvResult {
@@ -98,6 +132,8 @@ export interface CctvResult {
   files: CctvFile[];
   sightings: Sighting[];
   scannedAt: string;
+  log: LogEntry[];
+  reviewer: string;
 }
 
 export interface SavedResult extends AnalysisResult {

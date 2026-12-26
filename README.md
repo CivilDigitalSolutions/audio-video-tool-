@@ -10,6 +10,10 @@ Finds the speech in audio and video, transcribes it with timestamps, and can che
 - Shows where speech is on a waveform, with the total and percentage.
 - Transcribes with Whisper. Click a line to play from there, or edit it.
 - Scans hours of CCTV and lists when people appear, with a picture and time for each. It does not identify anyone.
+  - Can watch one area, such as a door, and filter by the recorder's clock.
+  - Sightings can be reviewed on a contact sheet, with decisions and notes.
+  - Saves clips copied from the original without re-compressing.
+  - Reports include a SHA-256 fingerprint of each file and a log of the review.
 - For video, optionally marks faces and objects, and reads English on-screen text.
 - Shows how confident each tool was, and flags the transcript lines to check first.
 - Exports PDF, Excel, CSV, TXT, SRT, VTT and JSON.
@@ -59,6 +63,16 @@ Each engine runs in its own worker and loads only when needed. Cancelling ends t
 
 The reasons behind these choices are in [DECISIONS.md](DECISIONS.md). Licences are in [THIRD_PARTY.md](THIRD_PARTY.md).
 
+## Running a private copy
+
+The app has no server side, so any web server inside an organisation can host it:
+
+1. Run `npm ci`, then `npm run build`.
+2. Serve the `dist` folder at the path `/audio-video-tool-/`, over HTTPS. To use another path, change `BASE` in `vite.config.ts` and `playwright.config.ts` first.
+3. Send `.wasm` files as `application/wasm` and `.mjs` files as `text/javascript`.
+
+Nothing in the built app needs the internet. A server that can set headers should also send the Content Security Policy from `vite.config.ts` with `frame-ancestors 'none'` added.
+
 ## Choosing a model
 
 | Model | Download | Wrong words, clear speech | Wrong words, noisy speech |
@@ -90,6 +104,8 @@ Each tool reports how sure it was. This is **not** accuracy, which can only be m
 - In a PDF, text in non-Latin scripts is a picture, so it cannot be selected.
 - A CCTV scan can miss people, above all when they are far away, partly hidden, in the dark or in view for less than the chosen interval. A gap does not prove that nobody was there.
 - CCTV scans expect a fixed camera. A camera that moves makes every picture count as changed, so scanning is slower.
+- The review log and reviewers' names are not verified or protected against deliberate tampering. A fingerprint shows that a file has not changed since it was scanned, and nothing about before then.
+- A clip starts and ends at pictures the recorder stored whole, so it is usually a few seconds longer than the sighting.
 - Recorders' own formats, such as `.dav`, cannot be opened. Export as MP4 (H.264) instead. H.265 works only if the browser and computer support it.
 - A sighting means at least one person was in view. It does not follow or identify anyone.
 - Faces that are small, turned away or far from the camera are often missed.

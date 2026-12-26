@@ -97,6 +97,13 @@ Added after the original brief, at the owner's request. It finds when people are
 - **Pictures are compared with the last one checked, not the last one seen**, so slow changes add up and are noticed.
 - **On-screen clocks are learned and ignored**, because they would otherwise force a check every second.
 - **A sighting is a stretch with anyone in view.** Gaps of up to 5 seconds are joined, and stretches over 5 minutes are split. Following individuals would imply more certainty than the tool has.
+- **Matching a person from a photo was asked for and turned down**, including for police use. Reviewers get faster ways to look for themselves instead.
+- **A chosen area is applied while scanning**, not afterwards, so the picture kept is of someone in that area. It also skips movement elsewhere.
+- **Decisions never delete a sighting.** Earlier versions had a Remove button. Now a false alarm is marked "Not a person" and stays in the record.
+- **Exports hold what the filter shows and say so**, with the total. A time filter counts the sightings it hides because their file has no start time.
+- **Fingerprints use `hash-wasm`**, because the browser's own SHA-256 needs the whole file in memory. A file added back to a saved scan must match its fingerprint.
+- **Clips copy the compressed pictures unchanged**, from one picture stored whole to just before another. Cutting anywhere else damaged the last picture. In a test on H.264, all 140 pictures decoded exactly as in the original.
+- **The log is not tamper-proof**, and reports say so. That would need a server or signing keys.
 - **Damaged parts are skipped and reported**, as recorders often leave them after a power cut.
 - **Pictures are saved only if the user presses Save.** JSON, CSV and Excel exports leave them out. The PDF includes them.
 

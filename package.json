@@ -1,7 +1,7 @@
 {
   "name": "civil-transcribe",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "On-device audio and video analysis. Media never leaves the browser.",
   "engines": {
@@ -22,6 +22,7 @@
     "@huggingface/transformers": "^4.3.2",
     "@mediapipe/tasks-vision": "0.10.35",
     "@ricky0123/vad-web": "^0.0.31",
+    "hash-wasm": "^4.13.0",
     "idb": "^8.0.4",
     "jspdf": "^4.2.1",
     "mediabunny": "^1.66.8",

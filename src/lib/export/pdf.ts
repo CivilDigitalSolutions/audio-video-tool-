@@ -73,7 +73,8 @@ export class Writer {
 
   /** A picture with a few lines of text beside it, kept together on one page. */
   picture(jpeg: string | null, size: { width: number; height: number }, lines: string[]) {
-    this.room(size.height + 4);
+    // Room for the text too, which can be taller than the picture when there is a long note.
+    this.room(Math.max(size.height, lines.join(' ').length / 12) + 12);
     const top = this.y;
     if (jpeg) this.doc.addImage(jpeg, 'JPEG', PAGE.margin, top, size.width, size.height);
     lines.forEach((line, row) => this.text(line, { x: PAGE.margin + size.width + 5, bold: row === 0 }));
