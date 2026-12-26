@@ -9,10 +9,8 @@
   },
   "scripts": {
     "engines": "node scripts/copy-engines.mjs && node scripts/licences.mjs",
-    "predev": "npm run engines",
-    "dev": "vite",
-    "prebuild": "npm run engines",
-    "build": "vite build && node scripts/check-dist.mjs",
+    "dev": "npm run engines && vite",
+    "build": "npm run engines && vite build && node scripts/check-dist.mjs",
     "preview": "vite preview --port 4173 --strictPort",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",

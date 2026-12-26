@@ -1,6 +1,7 @@
 // Fails the build if a dependency brings back a tracker or CDN, or a secret-shaped string appears.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { engines } from './engines.mjs';
 
 const BANNED = [
   [/odml\.pa\.googleapis\.com/, 'MediaPipe usage logging (1.0.0 and later). Stay on 0.10.35.'],
@@ -29,6 +30,14 @@ for (const file of files.filter((f) => /\.(js|mjs|html|css|json|webmanifest)$/.t
 if (!readFileSync('dist/index.html', 'utf8').includes('Content-Security-Policy')) {
   console.error('dist/index.html has no Content Security Policy');
   failed = true;
+}
+// npm skips "prebuild" style steps when install scripts are off, so confirm the engines were copied.
+const expected = Object.values(engines).flatMap(({ dir, files: copied }) => copied.map(([, name]) => join('dist', 'engines', dir, name)));
+for (const needed of [...expected, join('dist', 'licences.txt')]) {
+  if (!files.includes(needed)) {
+    console.error(`${needed} is missing. Run npm run engines.`);
+    failed = true;
+  }
 }
 // A glob library upgrade once made the service worker skip every script, with no warning.
 const serviceWorker = readFileSync('dist/sw.js', 'utf8');

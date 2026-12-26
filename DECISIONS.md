@@ -16,7 +16,7 @@ Choices made while building Civil Transcribe, with the reason for each.
 - **This was measured, not assumed.** During the security review, a worker loaded from its own URL could contact another site; the same worker started from `blob:` could not. `tests/e2e/security.spec.ts` guards it.
 - **Cache names carry the app's name.** All GitHub Pages sites on one account share an origin, so generic names could let one app delete another's files.
 - **The app refuses to run in a frame.** The `frame-ancestors` rule only works as a header, which Pages cannot send.
-- **Install scripts are switched off** in `.npmrc`. Nothing in this project needs them, and they are a common way for a compromised package to run code.
+- **Install scripts are switched off** in `.npmrc`. Nothing in this project needs them, and they are a common way for a compromised package to run code. This also stops npm running `prebuild` style steps, so the scripts in `package.json` call each step directly.
 - **Three moderate `npm audit` warnings are accepted for now.** They are in the `glob` package that Workbox uses while building, which only reads this project's own files and is not in the published app. Forcing a newer `minimatch` underneath it was tried and reverted: the service worker silently stopped storing the app's scripts and offline use broke. `scripts/check-dist.mjs` now fails the build if that happens.
 - **CSV cells that look like formulas get a leading apostrophe.** Excel cells are always typed as text. File names and on-screen text come from outside, so they are not trusted.
 - **Detector models are committed** in `vendor/models` (5 MB in total) so builds do not depend on a download. Whisper weights are not committed.
