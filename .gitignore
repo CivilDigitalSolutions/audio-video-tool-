@@ -6,3 +6,4 @@ playwright-report
 *.local
 .DS_Store
 public/engines
+public/licences.txt

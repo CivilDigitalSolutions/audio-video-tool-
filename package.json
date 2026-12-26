@@ -8,7 +8,7 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "engines": "node scripts/copy-engines.mjs",
+    "engines": "node scripts/copy-engines.mjs && node scripts/licences.mjs",
     "predev": "npm run engines",
     "dev": "vite",
     "prebuild": "npm run engines",
@@ -30,6 +30,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tesseract.js": "^7.0.0",
+    "wasm-feature-detect": "^1.10.1",
     "write-excel-file": "^4.1.23"
   },
   "devDependencies": {
@@ -53,5 +54,8 @@
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2",
     "workbox-window": "^7.4.1"
+  },
+  "overrides": {
+    "playwright-core": "1.63.0"
   }
 }

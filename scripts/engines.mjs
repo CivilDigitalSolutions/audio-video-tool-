@@ -48,7 +48,7 @@ export const engines = {
       [join(mp, 'wasm'), 'vision_wasm_module_internal.js'],
       [join(mp, 'wasm'), 'vision_wasm_module_internal.wasm'],
       [models, 'blaze_face_short_range.tflite'],
-      [models, 'efficientdet_lite0.tflite'],
+      [models, 'efficientdet_lite2.tflite'],
     ],
   },
   ocr: {

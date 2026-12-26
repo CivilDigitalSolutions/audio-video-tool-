@@ -38,6 +38,17 @@ function vadOnnxRuntime(): Plugin {
   };
 }
 
+/** jsPDF can render HTML and SVG through these. The app only writes text, so leave them out. */
+function withoutJsPdfExtras(): Plugin {
+  const unused = ['html2canvas', 'dompurify', 'canvg'];
+  return {
+    name: 'without-jspdf-extras',
+    enforce: 'pre',
+    resolveId: (id) => (unused.includes(id) ? '\0unused' : null),
+    load: (id) => (id === '\0unused' ? 'export default null;' : null),
+  };
+}
+
 /** Production only: the dev server needs inline scripts. */
 function cspMeta(): Plugin {
   return {
@@ -65,6 +76,7 @@ export default defineConfig({
   },
   plugins: [
     vadOnnxRuntime(),
+    withoutJsPdfExtras(),
     react(),
     cspMeta(),
     VitePWA({
@@ -94,6 +106,7 @@ export default defineConfig({
         // Engines and their worker scripts are cached when first used, not up front.
         globIgnores: ['engines/**', 'assets/*.worker-*.js'],
         navigateFallback: `${BASE}index.html`,
+        navigateFallbackDenylist: [/\.txt$/],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: false,
@@ -102,7 +115,7 @@ export default defineConfig({
             urlPattern: ({ url, sameOrigin }) =>
               sameOrigin && (url.pathname.includes('/engines/') || /\.worker-[^/]+\.js$/.test(url.pathname)),
             handler: 'CacheFirst',
-            options: { cacheName: 'engines', cacheableResponse: { statuses: [200] } },
+            options: { cacheName: 'engines', matchOptions: { ignoreVary: true }, cacheableResponse: { statuses: [200] } },
           },
         ],
       },
