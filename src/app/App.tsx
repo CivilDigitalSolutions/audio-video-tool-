@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { CctvPanel, CctvStart } from '../components/CctvPanel';
 import { ConfidencePanel } from '../components/ConfidencePanel';
 import { ExportPanel } from '../components/ExportPanel';
 import { InputPanel } from '../components/InputPanel';
@@ -34,6 +35,8 @@ export function App({ controller }: { controller: Controller }) {
   const privacy = useHash() === '#/privacy';
   const main = useRef<HTMLElement>(null);
   const busy = !!state.job;
+  // Scanning can take hours, so do not let a stray click throw the results away.
+  const unsaved = !!state.cctv?.scannedAt && state.savedId === null;
 
   useEffect(() => {
     document.title = privacy ? `Privacy, ${__APP_NAME__}` : __APP_NAME__;
@@ -41,11 +44,11 @@ export function App({ controller }: { controller: Controller }) {
   }, [privacy]);
 
   useEffect(() => {
-    if (!busy) return;
+    if (!busy && !unsaved) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [busy]);
+  }, [busy, unsaved]);
 
   // A file dropped outside the drop area would otherwise replace the page.
   useEffect(() => {
@@ -129,7 +132,7 @@ function UpdateBanner({ busy }: { busy: boolean }) {
 }
 
 function Workspace({ state, controller }: { state: AppState; controller: Controller }) {
-  const { media, job, notice, overLimit, device, regions, frames } = state;
+  const { media, cctv, job, notice, overLimit, device, regions, frames } = state;
   const player = useRef<HTMLMediaElement>(null);
   const [time, setTime] = useState(0);
   const [options, setOptions] = useState<VideoOptions>({ faces: false, objects: false, text: false, interval: 1 });
@@ -157,13 +160,15 @@ function Workspace({ state, controller }: { state: AppState; controller: Control
   const limits = limitsFor(device ?? { mobile: true, memoryGb: null });
   return (
     <>
-      {!media && (
+      {!media && !cctv && (
         <div className="intro">
           <h1>Turn recordings into text, privately</h1>
           <p>Find the speech in any audio or video, transcribe it and export it. It all happens on your own device.</p>
         </div>
       )}
-      {!media && <InputPanel busy={!!job} maxSeconds={limits.seconds} onFile={open} />}
+      {!media && !cctv && <InputPanel busy={!!job} maxSeconds={limits.seconds} onFile={open} />}
+      {!media && !cctv && <CctvStart busy={!!job} onFiles={(files) => void controller.cctv.add(files)} />}
+      {cctv && <CctvHeader state={state} onClose={controller.close} />}
       {media && (
         <div className="file">
           <h1>{media.name}</h1>
@@ -179,6 +184,7 @@ function Workspace({ state, controller }: { state: AppState; controller: Control
         {job && <Progress job={job} onCancel={controller.cancel} />}
         {notice && <NoticeBox notice={notice} onDismiss={controller.dismissNotice} />}
       </div>
+      {cctv && <CctvPanel cctv={cctv} state={state} controller={controller} />}
       {media && (
         <>
           <Card title="Speech">
@@ -229,6 +235,25 @@ function Workspace({ state, controller }: { state: AppState; controller: Control
         </Dialog>
       )}
     </>
+  );
+}
+
+function CctvHeader({ state, onClose }: { state: AppState; onClose: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const unsaved = !!state.cctv?.scannedAt && state.savedId === null;
+  return (
+    <div className="file">
+      <h1>CCTV scan</h1>
+      <p className="muted">Find when people appear in long recordings</p>
+      <button type="button" disabled={!!state.job} onClick={() => (unsaved ? setAsking(true) : onClose())}>
+        Close
+      </button>
+      {asking && (
+        <Dialog title="Close without saving?" confirm="Close and lose the results" cancel="Keep open" danger onCancel={() => setAsking(false)} onConfirm={onClose}>
+          <p>These results have not been saved on this device. You would need to scan the footage again.</p>
+        </Dialog>
+      )}
+    </div>
   );
 }
 

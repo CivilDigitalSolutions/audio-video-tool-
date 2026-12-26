@@ -9,6 +9,7 @@ Finds the speech in audio and video, transcribes it with timestamps, and can che
 - Opens audio or video, or records from the microphone.
 - Shows where speech is on a waveform, with the total and percentage.
 - Transcribes with Whisper. Click a line to play from there, or edit it.
+- Scans hours of CCTV and lists when people appear, with a picture and time for each. It does not identify anyone.
 - For video, optionally marks faces and objects, and reads English on-screen text.
 - Shows how confident each tool was, and flags the transcript lines to check first.
 - Exports PDF, Excel, CSV, TXT, SRT, VTT and JSON.
@@ -52,6 +53,7 @@ vendor/models/  face and object detection models
 2. Silero VAD finds speech.
 3. Nearby speech is grouped into chunks under 30 seconds. Whisper transcribes each chunk, and the chunk's start time is added to its timestamps.
 4. For video, frames are sampled at a chosen interval. MediaPipe looks for faces and objects. Tesseract reads text, skipping frames that have barely changed.
+5. For CCTV, `src/engines/footage.ts` reads the file a little at a time. Pictures that have not changed are skipped. Where something moved, MediaPipe looks for people in a close-up of that area.
 
 Each engine runs in its own worker and loads only when needed. Cancelling ends the worker. `src/engines/protocol.ts` defines the messages, and `src/app/controller.ts` holds the logic, separate from React.
 
@@ -86,6 +88,10 @@ Each tool reports how sure it was. This is **not** accuracy, which can only be m
 - On-screen text is read in English only.
 - The app warns above 30 minutes on phones and 2 hours on computers.
 - In a PDF, text in non-Latin scripts is a picture, so it cannot be selected.
+- A CCTV scan can miss people, above all when they are far away, partly hidden, in the dark or in view for less than the chosen interval. A gap does not prove that nobody was there.
+- CCTV scans expect a fixed camera. A camera that moves makes every picture count as changed, so scanning is slower.
+- Recorders' own formats, such as `.dav`, cannot be opened. Export as MP4 (H.264) instead. H.265 works only if the browser and computer support it.
+- A sighting means at least one person was in view. It does not follow or identify anyone.
 - Faces that are small, turned away or far from the camera are often missed.
 
 ## Browser support

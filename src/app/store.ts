@@ -1,6 +1,7 @@
 import type { Sensitivity } from '../engines/vad';
 import type { DeviceInfo } from '../lib/capabilities';
 import type { Region, SavedResult, ScreenText, Segment, TranscriptInfo, VisionFrame } from '../lib/types';
+import type { CctvState } from './cctv';
 
 export interface Media {
   name: string;
@@ -12,13 +13,15 @@ export interface Media {
 }
 
 export interface Job {
-  kind: 'open' | 'speech' | 'transcribe' | 'video';
+  kind: 'open' | 'speech' | 'transcribe' | 'video' | 'cctv';
   stage: string;
   done: number;
   /** Zero when the amount of work is not known. */
   total: number;
   /** True when done and total are bytes. */
   bytes: boolean;
+  /** An estimate, for long jobs. */
+  secondsLeft?: number;
 }
 
 export interface Notice {
@@ -30,6 +33,8 @@ export interface Notice {
 export interface AppState {
   device: DeviceInfo | null;
   media: Media | null;
+  /** Set while scanning CCTV, instead of `media`. */
+  cctv: CctvState | null;
   /** True once the audio is decoded and held in memory. */
   hasAudio: boolean;
   peaks: number[] | null;
@@ -54,6 +59,7 @@ export interface AppState {
 export const INITIAL: AppState = {
   device: null,
   media: null,
+  cctv: null,
   hasAudio: false,
   peaks: null,
   sensitivity: 'medium',

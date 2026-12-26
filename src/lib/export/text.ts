@@ -83,6 +83,8 @@ export function toCsv(result: AnalysisResult): string {
   for (const t of result.screenText) {
     rows.push(['On-screen text', clock(t.time), '', round(t.time), '', oneLine(t.text), round(t.confidence, 2), '', '']);
   }
-  // The byte order mark makes Excel read accents correctly.
-  return `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
+  return csvFile(rows);
 }
+
+/** The byte order mark makes Excel read accents correctly. */
+export const csvFile = (rows: (string | number)[][]) => `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;

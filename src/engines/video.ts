@@ -1,3 +1,4 @@
+import { UserError } from '../lib/errors';
 import { cacheEngine, engineBase } from '../lib/models';
 import type { Detection, ScreenText, VisionFrame } from '../lib/types';
 import workerUrl from '../workers/vision.worker.ts?worker&url';
@@ -21,7 +22,18 @@ export interface VideoHandlers {
   onText: (text: ScreenText) => void;
 }
 
-const MODEL_FILES = { face: 'blaze_face_short_range.tflite', object: 'efficientdet_lite2.tflite' } as const;
+export const MODEL_FILES = { face: 'blaze_face_short_range.tflite', object: 'efficientdet_lite2.tflite' } as const;
+
+/** MediaPipe cannot start without WebGL, even though it runs on the processor. */
+export function needGraphics() {
+  const canvas = document.createElement('canvas');
+  if (canvas.getContext('webgl2') ?? canvas.getContext('webgl')) return;
+  throw new UserError(
+    'graphics',
+    'Your browser has graphics support (WebGL) turned off, which this check needs.',
+    'Turn on hardware acceleration in your browser settings and restart it, or try another browser.',
+  );
+}
 
 export async function analyseVideo(
   url: string,
@@ -38,6 +50,7 @@ export async function analyseVideo(
   try {
     onProgress('Loading the video tools', 0, 0);
     if (kinds.length > 0) {
+      needGraphics();
       const base = engineBase('vision');
       await cacheEngine('vision', [workerUrl, ...kinds.map((kind) => base + MODEL_FILES[kind])]);
       for (const kind of kinds) {

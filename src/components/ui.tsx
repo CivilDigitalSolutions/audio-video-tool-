@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { Job, Notice } from '../app/store';
-import { fileSize, percent } from '../lib/format';
+import { fileSize, percent, roughTime } from '../lib/format';
 
 export function Card({ title, children, className = '' }: { title: string; children: ReactNode; className?: string }) {
   const id = useId();
@@ -30,7 +30,7 @@ export function NoticeBox({ notice, onDismiss }: { notice: Notice; onDismiss?: (
 export function Progress({ job, onCancel }: { job: Job; onCancel: () => void }) {
   const known = job.total > 0;
   const value = percent(job.done, job.total);
-  const detail = !known ? '' : job.bytes ? `${fileSize(job.done)} of ${fileSize(job.total)}` : `${value}%`;
+  const detail = !known ? '' : job.bytes ? `${fileSize(job.done)} of ${fileSize(job.total)}` : `${value}%${job.secondsLeft === undefined ? '' : `, ${roughTime(job.secondsLeft)} left`}`;
   // Announcing every step would flood a screen reader, so speak at each stage and each quarter.
   const spoken = `${job.stage}${known ? `, ${Math.floor(value / 25) * 25}%` : ''}`;
   return (

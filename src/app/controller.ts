@@ -8,7 +8,8 @@ import { languageName } from '../lib/languages';
 import { MODELS, isModelDownloaded, pruneModels, removeModels, type Backend } from '../lib/models';
 import { computePeaks } from '../lib/resample';
 import { deleteAllResults, deleteResult, listResults, saveResult, storageUsed } from '../lib/storage';
-import { SAMPLE_RATE, type AnalysisResult, type SavedResult, type Segment } from '../lib/types';
+import { SAMPLE_RATE, type AnalysisResult, type CctvResult, type SavedResult, type Segment } from '../lib/types';
+import { CctvController } from './cctv';
 import { INITIAL, Store, type Job } from './store';
 
 const PEAKS = 800;
@@ -16,6 +17,14 @@ const PEAKS = 800;
 /** Runs every analysis. It knows nothing about React, which only reads the store. */
 export class Controller {
   readonly store = new Store();
+  readonly cctv = new CctvController(
+    this.store,
+    (stage, failed, work) => this.job('cctv', stage, failed, work),
+    (stage, done, total, secondsLeft) => {
+      const { job } = this.store.get();
+      if (job) this.store.set({ job: { kind: 'cctv', stage, done, total, bytes: false, secondsLeft } });
+    },
+  );
   private pcm: Int16Array | null = null;
   private abort: AbortController | null = null;
 
@@ -70,6 +79,7 @@ export class Controller {
   private release() {
     const { media, device, sensitivity, saved, storageBytes } = this.store.get();
     if (media?.url) URL.revokeObjectURL(media.url);
+    this.cctv.release();
     this.pcm = null;
     this.store.set({ ...INITIAL, device, sensitivity, saved, storageBytes });
   }
@@ -212,7 +222,8 @@ export class Controller {
   }
 
   save = async () => {
-    const result = this.result();
+    const cctv = this.cctv.result();
+    const result = cctv ? { ...cctvSummary(cctv), cctv } : this.result();
     if (!result) return;
     const id = crypto.randomUUID();
     await this.guard('The results could not be saved.', 'Free some storage space on this device, then try again.', async () => {
@@ -224,6 +235,10 @@ export class Controller {
   openSaved = (saved: SavedResult) => {
     if (this.store.get().job) return;
     this.release();
+    if (saved.cctv) {
+      this.store.set({ cctv: { ...saved.cctv, urls: {} }, savedId: saved.id });
+      return;
+    }
     this.store.set({
       media: { name: saved.fileName, kind: saved.kind, duration: saved.duration, url: null, playable: false },
       regions: saved.regions,
@@ -291,4 +306,19 @@ export class Controller {
   }
 
   private refreshStorage = async () => this.store.set({ storageBytes: await storageUsed() });
+}
+
+/** What the list of saved results shows for a CCTV scan. */
+function cctvSummary({ files, scannedAt }: CctvResult): AnalysisResult {
+  return {
+    fileName: `CCTV: ${files[0]?.name ?? 'scan'}${files.length > 1 ? ` and ${files.length - 1} more` : ''}`,
+    kind: 'video',
+    duration: files.reduce((sum, f) => sum + f.duration, 0),
+    analysedAt: scannedAt,
+    regions: null,
+    segments: [],
+    transcript: null,
+    frames: [],
+    screenText: [],
+  };
 }

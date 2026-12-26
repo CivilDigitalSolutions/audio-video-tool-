@@ -12,22 +12,22 @@ const heading = (...titles: string[]): Row =>
 const clean = (text: string) => text.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').slice(0, 32_000);
 
 /** Always typed as text, so nothing in a transcript can run as a formula. */
-const text = (value: string) => ({ value: clean(value), type: String, wrap: true, alignVertical: 'top' as const });
-const seconds = (value: number) => ({ value, type: Number, format: '0.00', alignVertical: 'top' as const });
-const share = (value: number) => ({ value, type: Number, format: '0%', alignVertical: 'top' as const });
+export const text = (value: string) => ({ value: clean(value), type: String, wrap: true, alignVertical: 'top' as const });
+export const seconds = (value: number) => ({ value, type: Number, format: '0.00', alignVertical: 'top' as const });
+export const share = (value: number) => ({ value, type: Number, format: '0%', alignVertical: 'top' as const });
 
 const maybeShare = (value: number | undefined) => (value === undefined ? text('') : share(value));
 
-type NamedSheet = Sheet<Blob> & { sheet: string; data: Row[] };
+export type NamedSheet = Sheet<Blob> & { sheet: string; data: Row[] };
+
+export const table = (sheet: string, widths: number[], head: string[], rows: Row[]): NamedSheet => ({
+  sheet,
+  data: [heading(...head), ...rows],
+  columns: widths.map((width) => ({ width })),
+  stickyRowsCount: 1,
+});
 
 export function toSheets(result: AnalysisResult): NamedSheet[] {
-  const table = (sheet: string, widths: number[], head: string[], rows: Row[]): NamedSheet => ({
-    sheet,
-    data: [heading(...head), ...rows],
-    columns: widths.map((width) => ({ width })),
-    stickyRowsCount: 1,
-  });
-
   const sheets = [
     table('Summary', [30, 70], ['Detail', 'Value'], [
       ...summaryRows(result).map(([label, value]): Row => [text(label), text(value)]),
@@ -74,7 +74,9 @@ export function toSheets(result: AnalysisResult): NamedSheet[] {
   return sheets;
 }
 
-export async function toXlsx(result: AnalysisResult): Promise<Blob> {
+export async function writeSheets(sheets: NamedSheet[]): Promise<Blob> {
   const { default: writeXlsxFile } = await import('write-excel-file/browser');
-  return writeXlsxFile(toSheets(result)).toBlob();
+  return writeXlsxFile(sheets).toBlob();
 }
+
+export const toXlsx = (result: AnalysisResult) => writeSheets(toSheets(result));

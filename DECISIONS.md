@@ -87,6 +87,30 @@ The owner reported poor transcripts. Word error rates were measured on 50 LibriS
 - **Limits:** 30 minutes or 500 MB on phones, 2 hours or 2 GB on computers, and half that on computers reporting 4 GB of memory or less. They are warnings and the user can continue.
 - **Recordings are re-wrapped after stopping.** Browsers write them without a duration or index, so players cannot jump around in them.
 
+## CCTV scans
+
+Added after the original brief, at the owner's request. It finds when people are in view. Matching faces is still out of scope.
+
+- **Footage is read in pieces with Mediabunny and WebCodecs**, never loaded whole. In a one-hour test, memory stayed level. If that route cannot open a file, the browser's own player is tried.
+- **Whole pictures are preferred.** A video stores a full picture every second or so and only changes in between. Using a full one near the time wanted avoids decoding the rest.
+- **Close-ups instead of the whole picture.** On real footage of people about 48 pixels tall, a close-up found 70 people at 40% or more, against 30 for the whole picture, in about the same time. The whole picture and its four quarters are still checked at the start and every 60 seconds.
+- **Pictures are compared with the last one checked, not the last one seen**, so slow changes add up and are noticed.
+- **On-screen clocks are learned and ignored**, because they would otherwise force a check every second.
+- **A sighting is a stretch with anyone in view.** Gaps of up to 5 seconds are joined, and stretches over 5 minutes are split. Following individuals would imply more certainty than the tool has.
+- **Damaged parts are skipped and reported**, as recorders often leave them after a power cut.
+- **Pictures are saved only if the user presses Save.** JSON, CSV and Excel exports leave them out. The PDF includes them.
+
+Tested with real pedestrian footage (OpenCV's `vtest.avi`, not included here) placed into empty scenes at known times:
+
+| Test | People present | Found | False alarms |
+| --- | --- | --- | --- |
+| 1 hour, 720p, VP8, running clock | 6 times, 3 to 60 seconds | 6 | 0 |
+| 10 minutes, 1080p, darkened, noisy, people about 80 pixels tall | 4 times, 4 to 30 seconds | 4 | 0 |
+
+The hour took 3 minutes 26 seconds on a 4-core machine without a graphics chip. Busy footage takes longer, because every picture is checked. Short H.264 clips in MP4, MKV and TS gave matching results in Electron, because the test browser has no H.264. H.265 could not be tested.
+
+This is a small test in one location. Other cameras, night vision, animals, vehicles and weather have not been tested.
+
 ## Interface and exports
 
 - **PDF, Excel and CSV** were added during the build at the owner's request.
@@ -96,4 +120,4 @@ The owner reported poor transcripts. Word error rates were measured on 50 LibriS
 ## Testing
 
 - **CI replaces only the Whisper worker**, by answering the request for its script. The files tested are the files deployed.
-- **`npm run test:model`** runs real Whisper tiny and base, including offline. It also runs in CI, now that the build holds the models.
+- **`npm run test:model`** runs real Whisper tiny, base and small, including offline. It also runs in CI, now that the build holds the models.

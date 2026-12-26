@@ -58,6 +58,50 @@ export interface AnalysisResult {
   screenText: ScreenText[];
 }
 
+export interface CctvSettings {
+  /** Seconds between the pictures that are checked. */
+  interval: number;
+  sensitivity: 'normal' | 'high';
+}
+
+export interface CctvFile {
+  id: string;
+  name: string;
+  size: number;
+  duration: number;
+  /** The recorder's date and time at the start of the file, as "2026-01-31T18:00". Empty if not given. */
+  startedAt: string;
+  /** Seconds checked so far. */
+  scannedTo: number;
+  finished: boolean;
+  /** Seconds that could not be read because the file is damaged. */
+  unreadable: number;
+  /** Why the file cannot be scanned. */
+  problem: string | null;
+}
+
+/** A stretch of time with at least one person in view. */
+export interface Sighting {
+  id: string;
+  fileId: string;
+  start: number;
+  end: number;
+  /** The most people seen in any one picture. */
+  people: number;
+  confidence: number;
+  /** The clearest picture, as a small JPEG data URL. */
+  picture: string | null;
+}
+
+export interface CctvResult {
+  settings: CctvSettings;
+  files: CctvFile[];
+  sightings: Sighting[];
+  scannedAt: string;
+}
+
 export interface SavedResult extends AnalysisResult {
   id: string;
+  /** Present when this is a CCTV scan. */
+  cctv?: CctvResult;
 }

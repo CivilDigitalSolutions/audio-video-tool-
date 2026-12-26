@@ -146,6 +146,18 @@ button.line:disabled { opacity: 1; cursor: default; }
 .scores th { font-weight: 600; }
 .scores small { display: block; font-weight: 400; }
 
+.footage { flex-wrap: wrap; gap: 0.5rem 1rem; padding: 0.75rem 0; }
+.footage > div { flex: 1 1 14rem; min-width: 0; }
+.footage label { display: grid; font-weight: 600; }
+.footage input { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--control); border-radius: 0.5rem; min-height: 2.75rem; padding: 0.4rem 0.5rem; max-width: 100%; }
+.flag { color: var(--danger); font-weight: 600; }
+.sightings { max-height: 44rem; }
+.sightings img { width: 10rem; height: auto; aspect-ratio: 16 / 9; background: #000; border-radius: 0.3rem; flex: none; }
+.sightings .time { display: block; }
+@media (max-width: 40rem) { .sightings img { width: 7rem; } .sightings li { flex-wrap: wrap; } }
+.cctv-player { display: grid; gap: 0.25rem; }
+.cctv-player video { width: 100%; max-height: 60vh; background: #000; }
+
 dialog { max-width: min(30rem, calc(100vw - 2rem)); border: 1px solid var(--line); border-radius: 0.75rem; padding: 1.25rem; background: var(--surface); color: var(--text); }
 dialog[open] { display: grid; gap: 0.75rem; }
 dialog::backdrop { background: rgb(0 0 0 / 0.55); }

@@ -20,6 +20,15 @@ export function spokenDuration(seconds: number): string {
   return parts.length > 0 ? parts.join(' ') : '0 seconds';
 }
 
+/** "about 12 minutes", for estimates. */
+export function roughTime(seconds: number): string {
+  if (seconds < 60) return 'under a minute';
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `about ${minutes} minute${minutes === 1 ? '' : 's'}`;
+  const hours = Math.round(minutes / 30) / 2;
+  return `about ${hours} hour${hours === 1 ? '' : 's'}`;
+}
+
 /** 00:01:02,345 for SRT, or with a full stop for VTT. */
 export function timestamp(seconds: number, separator: ',' | '.'): string {
   const ms = Math.max(0, Math.round(seconds * 1000));

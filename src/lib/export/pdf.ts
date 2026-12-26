@@ -16,7 +16,7 @@ export const fitsBuiltInFont = (text: string) => /^[\x20-\x7E\u00A0-\u00FF€‚
 const isRightToLeft = (text: string) => /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(text);
 
 /** Lays text out down the page, adding pages as it fills them. */
-class Writer {
+export class Writer {
   private y = PAGE.margin;
   private readonly doc: jsPDF;
   constructor(doc: jsPDF) {
@@ -71,6 +71,15 @@ class Writer {
     this.gap(2);
   }
 
+  /** A picture with a few lines of text beside it, kept together on one page. */
+  picture(jpeg: string | null, size: { width: number; height: number }, lines: string[]) {
+    this.room(size.height + 4);
+    const top = this.y;
+    if (jpeg) this.doc.addImage(jpeg, 'JPEG', PAGE.margin, top, size.width, size.height);
+    lines.forEach((line, row) => this.text(line, { x: PAGE.margin + size.width + 5, bold: row === 0 }));
+    this.y = Math.max(this.y, top + size.height) + 4;
+  }
+
   /** A row with a time or label on the left and text on the right. */
   row(label: string, text: string, x: number) {
     this.text(text || ' ', { x, label });
@@ -115,18 +124,32 @@ function renderLines(text: string, widthPt: number, size: number, bold: boolean,
   });
 }
 
-export async function toPdf(result: AnalysisResult): Promise<Blob> {
+/** Makes a report with the shared title block and page numbers. */
+export async function makePdf(title: string, heading: string, notice: string, fill: (page: Writer) => void): Promise<Blob> {
   const { jsPDF: PDF } = await import('jspdf');
   const doc = new PDF({ unit: 'mm', format: 'a4', compress: true });
-  doc.setProperties({ title: `Analysis of ${result.fileName}`, creator: __APP_NAME__ });
+  doc.setProperties({ title, creator: __APP_NAME__ });
   doc.setLanguage('en-GB');
   const page = new Writer(doc);
-
   page.text(__APP_NAME__, { size: 10, bold: true, colour: PLUM });
-  page.text('Analysis report', { size: 20, bold: true });
+  page.text(heading, { size: 20, bold: true });
   page.gap(1);
-  page.text(MISTAKES_NOTICE, { size: 9 });
+  page.text(notice, { size: 9 });
+  fill(page);
 
+  const pages = doc.getNumberOfPages();
+  for (let i = 1; i <= pages; i++) {
+    doc.setPage(i);
+    doc.setFont('helvetica', 'normal').setFontSize(8).setTextColor(GREY);
+    doc.text(`Page ${i} of ${pages}`, PAGE.width - PAGE.margin, PAGE.height - 9, { align: 'right' });
+  }
+  return doc.output('blob');
+}
+
+export const toPdf = (result: AnalysisResult) =>
+  makePdf(`Analysis of ${result.fileName}`, 'Analysis report', MISTAKES_NOTICE, (page) => writeAnalysis(page, result));
+
+function writeAnalysis(page: Writer, result: AnalysisResult) {
   page.heading('Summary');
   for (const [label, value] of summaryRows(result)) page.row(label, value, 72);
 
@@ -159,12 +182,4 @@ export async function toPdf(result: AnalysisResult): Promise<Blob> {
     page.heading('On-screen text');
     for (const t of result.screenText) page.row(clock(t.time), `${t.text.replace(/\s+/g, ' ').trim()} (${showConfidence(t.confidence)})`, 36);
   }
-
-  const pages = doc.getNumberOfPages();
-  for (let i = 1; i <= pages; i++) {
-    doc.setPage(i);
-    doc.setFont('helvetica', 'normal').setFontSize(8).setTextColor(GREY);
-    doc.text(`Page ${i} of ${pages}`, PAGE.width - PAGE.margin, PAGE.height - 9, { align: 'right' });
-  }
-  return doc.output('blob');
 }

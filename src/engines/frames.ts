@@ -38,6 +38,7 @@ export async function* sampleFrames(
   duration: number,
   interval: number,
   signal: AbortSignal,
+  start = 0,
 ): AsyncGenerator<SampledFrame> {
   const video = document.createElement('video');
   video.muted = true;
@@ -52,9 +53,9 @@ export async function* sampleFrames(
     canvas.width = Math.round(video.videoWidth * scale);
     canvas.height = Math.round(video.videoHeight * scale);
     const context = canvas.getContext('2d', { willReadFrequently: true })!;
-    for (let index = 0; index * interval < duration; index++) {
+    for (let index = 0; start + index * interval < duration; index++) {
       throwIfAborted(signal);
-      const time = index * interval;
+      const time = start + index * interval;
       if (time > 0) {
         const seeked = once(video, 'seeked', signal);
         video.currentTime = time;
@@ -70,10 +71,10 @@ export async function* sampleFrames(
 }
 
 /** A small greyscale copy of a frame, for telling whether the picture has changed. */
-export function thumbprint(canvas: HTMLCanvasElement): Uint8Array {
+export function thumbprint(canvas: HTMLCanvasElement | OffscreenCanvas, width = 64, height = 36): Uint8Array {
   const small = document.createElement('canvas');
-  small.width = 64;
-  small.height = 36;
+  small.width = width;
+  small.height = height;
   const context = small.getContext('2d', { willReadFrequently: true })!;
   context.drawImage(canvas, 0, 0, small.width, small.height);
   return toGrey(context.getImageData(0, 0, small.width, small.height).data);
