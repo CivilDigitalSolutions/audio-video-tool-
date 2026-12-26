@@ -16,7 +16,8 @@ import type { Region, Segment } from '../lib/types';
 
 export interface WhisperPayload {
   repo: string;
-  revision: string;
+  /** Folder on this site that holds the model. */
+  models: string;
   backend: Backend;
   base: string;
   chunks: { region: Region; pcm: Int16Array }[];
@@ -107,13 +108,14 @@ function betweenTimestamps(tokens: TokenScores['tokens'], firstSpecial: number, 
 }
 
 serve<WhisperPayload, WhisperPartial, WhisperResult>(async (payload, { progress, partial }) => {
-  const { repo, revision, backend, base, chunks } = payload;
+  const { repo, models, backend, base, chunks } = payload;
   env.logLevel = LogLevel.ERROR;
   env.allowLocalModels = false;
   env.cacheKey = MODEL_CACHE;
-  // Transformers.js looks up some configuration files on "main" whatever revision it is given.
-  // Fixing the revision in the address pins those too, and lets them load offline.
-  env.remotePathTemplate = `{model}/resolve/${revision}/`;
+  // Load the model from this site. The default is Hugging Face, which the security policy blocks.
+  const { origin, pathname } = new URL(models);
+  env.remoteHost = `${origin}/`;
+  env.remotePathTemplate = pathname.slice(1);
   // Engine files are cached by this app. Transformers.js would also need blob: scripts to do it.
   env.useWasmCache = false;
   const { wasm } = env.backends.onnx;
@@ -135,7 +137,6 @@ serve<WhisperPayload, WhisperPartial, WhisperResult>(async (payload, { progress,
 
   progress('Loading the transcription model', 0, 0);
   const asr = (await pipeline('automatic-speech-recognition', repo, {
-    revision,
     device: backend,
     dtype: PRECISION[backend],
     progress_callback: onDownload,

@@ -44,10 +44,14 @@ export const ENGINE_CACHE = 'civil-transcribe-engines';
 /** Hosts send Vary headers that would make a stored copy look like a different file. */
 const ANY_VARY = { ignoreVary: true };
 
+/** The folder on this site that holds a model. scripts/fetch-models.mjs fills it at build time. */
+export const modelBase = ({ repo, revision }: WhisperModel) =>
+  new URL(`${import.meta.env.BASE_URL}models/${repo.split('/')[1]}-${revision.slice(0, 12)}/`, location.href).href;
+
 export function weightUrls(model: WhisperModel, backend: Backend): string[] {
   return Object.entries(PRECISION[backend]).map(
     ([file, precision]) =>
-      `https://huggingface.co/${model.repo}/resolve/${model.revision}/onnx/${file}${SUFFIX[precision]}.onnx`,
+      `${modelBase(model)}onnx/${file}${SUFFIX[precision]}.onnx`,
   );
 }
 
@@ -56,6 +60,16 @@ export async function isModelDownloaded(model: WhisperModel, backend: Backend): 
   const cache = await caches.open(MODEL_CACHE);
   const found = await Promise.all(weightUrls(model, backend).map((url) => cache.match(url, ANY_VARY)));
   return found.every(Boolean);
+}
+
+/** Removes files for models this version does not use, including any stored from Hugging Face. */
+export async function pruneModels(): Promise<void> {
+  if (!('caches' in globalThis) || !(await caches.has(MODEL_CACHE))) return;
+  const cache = await caches.open(MODEL_CACHE);
+  const current = Object.values(MODELS).map(modelBase);
+  for (const request of await cache.keys()) {
+    if (!current.some((base) => request.url.startsWith(base))) await cache.delete(request);
+  }
 }
 
 /** Engine files are included: they are re-fetched from this site when next needed. */

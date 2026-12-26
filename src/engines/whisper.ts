@@ -1,5 +1,5 @@
 import { UserError } from '../lib/errors';
-import { cacheEngine, engineBase, type Backend, type WhisperModel } from '../lib/models';
+import { cacheEngine, engineBase, modelBase, type Backend, type WhisperModel } from '../lib/models';
 import { chunkForWhisper } from '../lib/regions';
 import { SAMPLE_RATE, type Region } from '../lib/types';
 import workerUrl from '../workers/whisper.worker.ts?worker&url';
@@ -28,13 +28,13 @@ export async function transcribe(
   const client = new EngineClient<WhisperPayload, WhisperResult, WhisperPartial>(workerUrl);
   try {
     return await client.run(
-      { repo: model.repo, revision: model.revision, backend, base: engineBase(engine), chunks, language },
+      { repo: model.repo, models: modelBase(model), backend, base: engineBase(engine), chunks, language },
       { ...options, transfer: chunks.map((chunk) => chunk.pcm.buffer) },
     );
   } catch (error) {
-    // Transformers.js puts the status in its message: "Error (429) occurred while trying to load file".
-    if (error instanceof Error && /Error \((429|5\d\d)\)/.test(error.message)) {
-      throw new UserError('model-busy', 'Hugging Face is too busy to send the speech model.', 'Wait a few minutes, then try again.');
+    // Transformers.js puts the status in its message: "Error (503) occurred while trying to load file".
+    if (error instanceof Error && /Error \(\d{3}\)/.test(error.message)) {
+      throw new UserError('model-download', 'The speech model could not be downloaded.', 'Wait a few minutes, then try again.');
     }
     throw error;
   } finally {

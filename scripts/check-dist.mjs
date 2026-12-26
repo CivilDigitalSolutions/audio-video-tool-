@@ -2,6 +2,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { engines } from './engines.mjs';
+import { modelDir, models } from './models.mjs';
 
 const BANNED = [
   [/odml\.pa\.googleapis\.com/, 'MediaPipe usage logging (1.0.0 and later). Stay on 0.10.35.'],
@@ -27,13 +28,14 @@ for (const file of files.filter((f) => /\.(js|mjs|html|css|json|webmanifest)$/.t
     }
   }
 }
-if (!readFileSync('dist/index.html', 'utf8').includes('Content-Security-Policy')) {
-  console.error('dist/index.html has no Content Security Policy');
+if (!readFileSync('dist/index.html', 'utf8').replaceAll('&#39;', "'").includes("connect-src 'self';")) {
+  console.error('dist/index.html does not limit connections to this site');
   failed = true;
 }
 // npm skips "prebuild" style steps when install scripts are off, so confirm the engines were copied.
 const expected = Object.values(engines).flatMap(({ dir, files: copied }) => copied.map(([, name]) => join('dist', 'engines', dir, name)));
-for (const needed of [...expected, join('dist', 'licences.txt')]) {
+const hosted = models.flatMap((model) => Object.keys(model.files).map((name) => join('dist', modelDir(model), name)));
+for (const needed of [...expected, ...hosted, join('dist', 'licences.txt')]) {
   if (!files.includes(needed)) {
     console.error(`${needed} is missing. Run npm run engines.`);
     failed = true;
@@ -47,5 +49,10 @@ for (const name of readdirSync('dist/assets').filter((n) => /\.(js|css)$/.test(n
     failed = true;
   }
 }
+const megabytes = files.reduce((sum, file) => sum + statSync(file).size, 0) / 1e6;
+if (megabytes > 950) {
+  console.error(`dist is ${Math.round(megabytes)} MB. GitHub Pages allows 1 GB.`);
+  failed = true;
+}
 if (failed) process.exit(1);
-console.log(`dist checked: ${files.length} files, no trackers or secrets, app stored for offline use`);
+console.log(`dist checked: ${files.length} files, ${Math.round(megabytes)} MB, no trackers or secrets, app stored for offline use`);

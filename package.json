@@ -8,7 +8,7 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "engines": "node scripts/copy-engines.mjs && node scripts/licences.mjs",
+    "engines": "node scripts/copy-engines.mjs && node scripts/licences.mjs && node scripts/fetch-models.mjs",
     "dev": "npm run engines && vite",
     "build": "npm run engines && vite build && node scripts/check-dist.mjs",
     "preview": "vite preview --port 4173 --strictPort",

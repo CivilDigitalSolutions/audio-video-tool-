@@ -19,7 +19,7 @@ Choices made while building Civil Transcribe, with the reason for each.
 - **Install scripts are switched off** in `.npmrc`. Nothing in this project needs them, and they are a common way for a compromised package to run code. This also stops npm running `prebuild` style steps, so the scripts in `package.json` call each step directly.
 - **Three moderate `npm audit` warnings are accepted for now.** They are in the `glob` package that Workbox uses while building, which only reads this project's own files and is not in the published app. Forcing a newer `minimatch` underneath it was tried and reverted: the service worker silently stopped storing the app's scripts and offline use broke. `scripts/check-dist.mjs` now fails the build if that happens.
 - **CSV cells that look like formulas get a leading apostrophe.** Excel cells are always typed as text. File names and on-screen text come from outside, so they are not trusted.
-- **Detector models are committed** in `vendor/models` (5 MB in total) so builds do not depend on a download. Whisper weights are not committed.
+- **Detector models are committed** in `vendor/models` (5 MB in total) so builds do not depend on a download. Whisper weights are too large to commit, so the build downloads them.
 
 ## Engines
 
@@ -35,7 +35,11 @@ Choices made while building Civil Transcribe, with the reason for each.
 
 - **Speech goes to Whisper in groups.** The brief was one detected region at a time. Tested on a known clip, that cut sentences at every breath and "ask not" became "and not". Regions less than 2 seconds apart now go together, up to 28 seconds, and long silences are still left out. Accuracy improved and it runs fewer passes.
 - **Language detection is written here**, because Transformers.js falls back to English instead. It reads the model's first prediction for the longest of the first five chunks. One language is used for the whole file.
-- **The model revision is fixed in the URL template.** Transformers.js requests two configuration files from `main` even when given a revision, which broke both pinning and offline use.
+- **The Whisper files are hosted on this site**, at the owner's request, so users' browsers contact nobody else. This replaces the original brief, which had them downloaded from Hugging Face.
+  - The build downloads fixed versions and stops if any file does not match the SHA-256 in `scripts/models.mjs`. The hashes were checked against the ones Hugging Face publishes.
+  - All 18 files are included, about 450 MB, because phones, computers and browsers with WebGPU need different versions. GitHub Pages allows 1 GB for a site.
+  - GitHub Actions keeps a copy between builds, so most deployments do not need Hugging Face at all.
+  - The security policy now allows connections to this site only, so a mistake in the code or a library cannot bring Hugging Face back.
 - **Music.** A region must contain at least one moment that scores 0.85 or more on Medium sensitivity. Of five openly licensed music clips measured, this rejects two that the threshold alone lets through. The others still have passages that score as speech, so music can be transcribed as invented words. A low speech confidence is a useful sign of it.
 
 ## Confidence
@@ -73,4 +77,4 @@ Choices made while building Civil Transcribe, with the reason for each.
 ## Testing
 
 - **CI replaces only the Whisper worker**, by answering the request for its script. The files tested are the files deployed.
-- **`npm run test:model`** runs real Whisper tiny and base, including offline.
+- **`npm run test:model`** runs real Whisper tiny and base, including offline. It also runs in CI, now that the build holds the models.

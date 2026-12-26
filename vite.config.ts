@@ -15,7 +15,7 @@ const CSP = [
   "script-src 'self' 'wasm-unsafe-eval'",
   // blob: workers inherit this policy, which URL-loaded workers would not. See DECISIONS.md.
   "worker-src 'self' blob:",
-  "connect-src 'self' https://huggingface.co https://*.hf.co",
+  "connect-src 'self'",
   "img-src 'self' blob: data:",
   'media-src blob:',
   "style-src 'self'",
@@ -104,7 +104,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['index.html', 'assets/*.{js,css}'],
         // Engines and their worker scripts are cached when first used, not up front.
-        globIgnores: ['engines/**', 'assets/*.worker-*.js'],
+        globIgnores: ['engines/**', 'models/**', 'assets/*.worker-*.js'],
         navigateFallback: `${BASE}index.html`,
         navigateFallbackDenylist: [/\.txt$/],
         cleanupOutdatedCaches: true,

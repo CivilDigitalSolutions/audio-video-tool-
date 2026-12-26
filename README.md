@@ -27,11 +27,11 @@ npm run dev
 
 | Command | What it does |
 | --- | --- |
-| `npm run build` | Copies the engine files, builds to `dist`, then checks it for trackers and secrets |
+| `npm run build` | Copies the engine files, downloads the Whisper files (about 450 MB, first time only) and checks them, builds to `dist`, then checks it for trackers and secrets |
 | `npm run preview` | Serves the build at `http://localhost:4173/audio-video-tool-/` |
 | `npm run lint`, `npm run typecheck`, `npm test` | Static checks and unit tests |
 | `npm run test:e2e` | Browser tests against the build. Run `npx playwright install chromium` and `npm run build` first |
-| `npm run test:model` | Runs real Whisper tiny and base, about 120 MB of downloads. Not run in CI |
+| `npm run test:model` | Runs real Whisper tiny and base, from the build |
 
 To run the browser tests against the live site, set `LIVE_URL` to its address.
 
@@ -89,10 +89,20 @@ WebGPU is used when the browser offers it. Without it, everything still works, m
 
 ## Privacy and security
 
-- The only outside service contacted is Hugging Face, to download a model after you agree. GitHub Pages hosts the app. Both see your IP address.
-- A Content Security Policy limits the page and its workers to this site and Hugging Face. Tests check that nothing else is contacted and that no request carries data.
+- The app contacts only the site it is hosted on, which also holds the speech models. That host is GitHub Pages, which sees your IP address and which files you download.
+- A Content Security Policy limits the page and its workers to this site. Tests check that nothing else is contacted and that no request carries data.
 - **All GitHub Pages sites on one account share an address.** Another app published from this account could read results saved here. If you publish anything here that you do not fully trust, give this app its own domain.
 - Do not upgrade `@mediapipe/tasks-vision` past 0.10.35. Later versions send usage data to Google.
+
+## Hosting it yourself
+
+`dist` is a set of static files, so any web server can host it. No outside organisation is then involved in using the app.
+
+1. Set `BASE` in `vite.config.ts` and `playwright.config.ts` to the folder it will be served from, such as `/`.
+2. Run `npm ci` and `npm run build`. This is the only step that contacts Hugging Face.
+3. Copy `dist` to the server.
+
+The server must use HTTPS. Browsers block the microphone, offline use and storage without it. It should serve `.wasm` as `application/wasm` and `.mjs` as `text/javascript`.
 
 ## Deployment
 

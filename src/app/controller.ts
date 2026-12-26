@@ -5,7 +5,7 @@ import { decodeAudio, probeMedia } from '../lib/decode';
 import { UserError, isAbort, toUserError } from '../lib/errors';
 import { clock, fileSize, spokenDuration } from '../lib/format';
 import { languageName } from '../lib/languages';
-import { MODELS, isModelDownloaded, removeModels, type Backend } from '../lib/models';
+import { MODELS, isModelDownloaded, pruneModels, removeModels, type Backend } from '../lib/models';
 import { computePeaks } from '../lib/resample';
 import { deleteAllResults, deleteResult, listResults, saveResult, storageUsed } from '../lib/storage';
 import { SAMPLE_RATE, type AnalysisResult, type SavedResult, type Segment } from '../lib/types';
@@ -21,6 +21,7 @@ export class Controller {
 
   async start() {
     this.store.set({ device: await detectDevice() });
+    await pruneModels().catch(() => {});
     await this.refreshSaved();
   }
 

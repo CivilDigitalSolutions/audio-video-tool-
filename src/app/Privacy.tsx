@@ -7,16 +7,11 @@ export function Privacy() {
         There is no account, no advertising, no analytics and no tracking.
       </p>
       <h2>What is downloaded, and who sees it</h2>
-      <p>Two services send files to your browser. Like any website, each one receives your IP address when it does.</p>
-      <ul>
-        <li>
-          <strong>GitHub Pages</strong> hosts this app and its analysis tools.
-        </li>
-        <li>
-          <strong>Hugging Face</strong> hosts the speech models. Your browser contacts it only after you agree to a download. The
-          request asks for a model file and contains nothing from your recording.
-        </li>
-      </ul>
+      <p>
+        The app, its analysis tools and its speech models all come from this one site, and your browser blocks the app from
+        contacting any other. <strong>GitHub Pages</strong> hosts the site. Like any web host, it receives your IP address and the
+        names of the files you download, such as a speech model. It receives nothing from your recording.
+      </p>
       <h2>What is stored on your device</h2>
       <ul>
         <li>The app itself and any models you download, so that it works offline.</li>

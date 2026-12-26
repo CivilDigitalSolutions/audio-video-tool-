@@ -113,13 +113,13 @@ test('cancelling stops the worker and keeps finished lines', async ({ page, cont
   await expect(page.getByRole('button', { name: 'Transcribe again' })).toBeEnabled();
 });
 
-test('a busy download site gives a clear message', async ({ page, context }) => {
-  await context.route(/^https:\/\/huggingface\.co\//, (route) => route.fulfill({ status: 429, headers: { 'Access-Control-Allow-Origin': '*' }, body: '' }));
+test('a failed model download gives a clear message', async ({ page, context }) => {
+  await context.route(/\/models\/whisper-/, (route) => route.fulfill({ status: 503, body: '' }));
   await page.goto('./');
   await openFile(page, 'speech.wav');
   await idle(page);
   await transcribe(page);
-  await expect(page.getByRole('alert')).toContainText('Hugging Face is too busy to send the speech model. Wait a few minutes');
+  await expect(page.getByRole('alert')).toContainText('The speech model could not be downloaded. Wait a few minutes');
 });
 
 test('a silent file says so and does not offer transcription', async ({ page }) => {
@@ -157,5 +157,5 @@ test('the timeline works from the keyboard', async ({ page }) => {
 test('first page load downloads no engine or model', async ({ page, context }) => {
   const requests = watchRequests(context);
   await page.goto('./', { waitUntil: 'networkidle' });
-  expect(requests.seen.filter((r) => /engines\/|\.worker-|\.onnx|\.wasm|huggingface/.test(r.url()))).toEqual([]);
+  expect(requests.seen.filter((r) => /(engines|models)\/|\.worker-|\.onnx|\.wasm/.test(r.url()))).toEqual([]);
 });

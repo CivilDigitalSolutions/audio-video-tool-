@@ -1,8 +1,6 @@
-// Runs the real Whisper model. It downloads about 120 MB, so it is kept out of CI: npm run test:model
+// Runs the real Whisper models from the built site: npm run test:model
 import { expect, test } from '@playwright/test';
 import { openFile, position, transcribe, watchErrors, watchRequests } from './helpers';
-
-const HUGGING_FACE = /^(huggingface\.co|([a-z0-9-]+\.)+hf\.co)$/;
 
 for (const model of ['tiny', 'base']) test(`Whisper ${model} transcribes a one-minute clip in the right places, sends nothing, then works offline`, async ({ page, context, baseURL }) => {
   const errors = watchErrors(page);
@@ -40,12 +38,9 @@ for (const model of ['tiny', 'base']) test(`Whisper ${model} transcribes a one-m
   expect(await position(page)).toBeLessThan(28.5);
 
   const origin = new URL(baseURL!).origin;
-  requests.check((url) => url.origin === origin || HUGGING_FACE.test(url.hostname));
+  requests.check((url) => url.origin === origin);
   const hosts = new Set(requests.seen.map((r) => r.url()).filter((u) => u.startsWith('http')).map((u) => new URL(u).host));
   console.log(`Hosts contacted: ${[...hosts].join(', ')}`);
-
-  const unpinned = requests.seen.map((r) => r.url()).filter((u) => u.includes('huggingface.co') && !/\/[0-9a-f]{40}\//.test(u));
-  expect(unpinned).toEqual([]);
 
   await context.setOffline(true);
   await page.reload();

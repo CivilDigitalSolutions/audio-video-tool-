@@ -107,10 +107,10 @@ export function TranscribePanel({ state, controller, time, onPlay }: Props) {
       {asking && (
         <Dialog title={`Download ${MODELS[model].name}?`} confirm={`Download ${size}`} onConfirm={run} onCancel={() => setAsking(false)}>
           <p>
-            Transcription needs a speech model of about <strong>{size}</strong>. It is downloaded once from Hugging Face and kept
-            on this device, so it also works offline afterwards.
+            Transcription needs a speech model of about <strong>{size}</strong>. It is downloaded once from this site and kept on
+            this device, so it also works offline afterwards.
           </p>
-          <p>Hugging Face will see your IP address. Your recording is not sent to anyone.</p>
+          <p>Your recording is not sent to anyone.</p>
         </Dialog>
       )}
     </Card>
