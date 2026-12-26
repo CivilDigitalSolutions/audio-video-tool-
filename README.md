@@ -27,11 +27,11 @@ npm run dev
 
 | Command | What it does |
 | --- | --- |
-| `npm run build` | Copies the engine files, downloads the Whisper files (about 450 MB, first time only) and checks them, builds to `dist`, then checks it for trackers and secrets |
+| `npm run build` | Copies the engine files, downloads the Whisper files (about 800 MB, first time only) and checks them, builds to `dist`, then checks it for trackers and secrets |
 | `npm run preview` | Serves the build at `http://localhost:4173/audio-video-tool-/` |
 | `npm run lint`, `npm run typecheck`, `npm test` | Static checks and unit tests |
 | `npm run test:e2e` | Browser tests against the build. Run `npx playwright install chromium` and `npm run build` first |
-| `npm run test:model` | Runs real Whisper tiny and base, from the build |
+| `npm run test:model` | Runs real Whisper tiny, base and small, from the build |
 
 To run the browser tests against the live site, set `LIVE_URL` to its address.
 
@@ -57,11 +57,21 @@ Each engine runs in its own worker and loads only when needed. Cancelling ends t
 
 The reasons behind these choices are in [DECISIONS.md](DECISIONS.md). Licences are in [THIRD_PARTY.md](THIRD_PARTY.md).
 
+## Choosing a model
+
+| Model | Download | Wrong words, clear speech | Wrong words, noisy speech |
+| --- | --- | --- | --- |
+| Fastest, Whisper tiny | 40 MB | 13% | 88% |
+| Balanced, Whisper base (usual choice) | 72 MB | 9% | 48% |
+| Best but slow, Whisper small | 223 MB | 7% | 29% |
+
+Measured on 50 short clips of English read aloud, half with added noise. Real recordings will differ. Downloads are larger in browsers with WebGPU, but transcription should be faster. Without WebGPU, small usually takes longer than the speech itself, up to several times as long on short clips.
+
 ## Confidence
 
 Each tool reports how sure it was. This is **not** accuracy, which can only be measured against a transcript a person has checked.
 
-- **Transcript lines** are flagged when Whisper scored them under 70%, or when the text repeats itself. Whisper is often over 90% confident when it gets stuck repeating a phrase.
+- **Transcript lines** are flagged when Whisper scored them under 75%, or when the text repeats itself. Whisper is often over 90% confident when it gets stuck repeating a phrase.
 - **Lines without a flag can still be wrong.** In testing, about half of them contained at least one wrong word.
 - **Speech sections** that score low are often music. In testing, clear speech averaged 79% to 87%, and four music clips averaged 28% to 65%.
 - Faces, objects and on-screen text show the detector's own score. No cut-off has been tested for them.

@@ -8,6 +8,9 @@ import { MODELS } from '../lib/models';
 import { Transcript } from './Transcript';
 import { Card, Dialog } from './ui';
 
+const MODEL_IDS = ['tiny', 'base', 'small'] as const;
+const MODEL_LABELS: Record<ModelId, string> = { tiny: 'Fastest', base: 'Balanced', small: 'Best, but slow' };
+
 interface Props {
   state: AppState;
   controller: Controller;
@@ -20,15 +23,15 @@ export function TranscribePanel({ state, controller, time, onPlay }: Props) {
   const [chosen, setChosen] = useState<ModelId | null>(null);
   const [language, setLanguage] = useState('auto');
   const [asking, setAsking] = useState(false);
-  const [downloaded, setDownloaded] = useState<Record<ModelId, boolean>>({ tiny: false, base: false });
+  const [downloaded, setDownloaded] = useState<Record<ModelId, boolean>>({ tiny: false, base: false, small: false });
 
   const model = chosen ?? (device ? defaultModel(device) : 'tiny');
   const { backend } = controller;
 
   useEffect(() => {
     let live = true;
-    void Promise.all([controller.isDownloaded('tiny'), controller.isDownloaded('base')])
-      .then(([tiny, base]) => live && setDownloaded({ tiny, base }))
+    void Promise.all(MODEL_IDS.map(controller.isDownloaded))
+      .then(([tiny, base, small]) => live && setDownloaded({ tiny: !!tiny, base: !!base, small: !!small }))
       .catch(() => {});
     return () => {
       live = false;
@@ -56,9 +59,9 @@ export function TranscribePanel({ state, controller, time, onPlay }: Props) {
           <label>
             Accuracy
             <select value={model} disabled={!!job} onChange={(event) => setChosen(event.target.value as ModelId)}>
-              {(['tiny', 'base'] as const).map((id) => (
+              {MODEL_IDS.map((id) => (
                 <option key={id} value={id}>
-                  {id === 'tiny' ? 'Faster (Whisper tiny' : 'More accurate (Whisper base'}
+                  {MODEL_LABELS[id]} ({MODELS[id].name}
                   {downloaded[id] ? ', downloaded)' : `, ${fileSize(MODELS[id].bytes[backend])} download)`}
                 </option>
               ))}

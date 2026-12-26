@@ -27,6 +27,7 @@ MPL-2.0 asks for the source of any changes made to Mediabunny's own files. This 
 | --- | --- | --- | --- |
 | Whisper tiny | `onnx-community/whisper-tiny`, commit `ff41770` | Apache-2.0, from `openai/whisper-tiny`. The ONNX copy states no licence of its own | Downloaded from Hugging Face by the build, unmodified, and hosted on this site |
 | Whisper base | `onnx-community/whisper-base`, commit `27a07b4` | Apache-2.0 | Downloaded from Hugging Face by the build, unmodified, and hosted on this site |
+| Whisper small | `onnx-community/whisper-small`, commit `36050c4` | Apache-2.0, from `openai/whisper-small`. The ONNX copy states no licence of its own | Downloaded from Hugging Face by the build, unmodified, and hosted on this site |
 | Silero VAD | Included in `@ricky0123/vad-web` | MIT | Copied into the build |
 | BlazeFace short range | Google MediaPipe models | Apache-2.0 | `vendor/models` |
 | EfficientDet-Lite2, int8 | Google MediaPipe models | Apache-2.0 | `vendor/models` |

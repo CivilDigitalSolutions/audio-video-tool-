@@ -23,10 +23,10 @@ describe('device checks', () => {
     expect(limitsFor({ mobile: false, memoryGb: 4 }).seconds).toBe(3600);
   });
 
-  test('chooses base only on capable computers', () => {
+  test('chooses tiny only when memory is low', () => {
     expect(defaultModel({ mobile: false, memoryGb: 8, webgpu: false })).toBe('base');
     expect(defaultModel({ mobile: false, memoryGb: 4, webgpu: true })).toBe('tiny');
-    expect(defaultModel({ mobile: true, memoryGb: 8, webgpu: true })).toBe('tiny');
+    expect(defaultModel({ mobile: true, memoryGb: null, webgpu: true })).toBe('base');
   });
 
   test('only trusts WebGPU with a real adapter', async () => {

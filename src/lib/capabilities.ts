@@ -35,11 +35,11 @@ export function limitsFor(device: Pick<DeviceInfo, 'mobile' | 'memoryGb'>): Limi
   return { seconds: (lowMemory ? 1 : 2) * 3600, bytes: (lowMemory ? 1024 : 2048) * MB };
 }
 
-export type ModelId = 'tiny' | 'base';
+export type ModelId = 'tiny' | 'base' | 'small';
 
 export function defaultModel(device: DeviceInfo): ModelId {
-  const capable = !device.mobile && (device.memoryGb === null || device.memoryGb >= 8);
-  return capable ? 'base' : 'tiny';
+  // Tiny makes far more mistakes when there is background noise, so it is only for low memory.
+  return device.memoryGb !== null && device.memoryGb <= 4 ? 'tiny' : 'base';
 }
 
 interface GpuLike {

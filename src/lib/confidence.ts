@@ -7,7 +7,7 @@ export const CONFIDENCE_NOTE =
  * Lines scoring under this are flagged. Chosen by comparing scores with human transcripts: see
  * "Confidence" in DECISIONS.md.
  */
-export const LOW_CONFIDENCE = 0.7;
+export const LOW_CONFIDENCE = 0.75;
 
 export type CheckReason = 'unsure' | 'repeats';
 

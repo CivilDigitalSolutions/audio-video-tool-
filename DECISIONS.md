@@ -37,27 +37,46 @@ Choices made while building Civil Transcribe, with the reason for each.
 - **Language detection is written here**, because Transformers.js falls back to English instead. It reads the model's first prediction for the longest of the first five chunks. One language is used for the whole file.
 - **The Whisper files are hosted on this site**, at the owner's request, so users' browsers contact nobody else. This replaces the original brief, which had them downloaded from Hugging Face.
   - The build downloads fixed versions and stops if any file does not match the SHA-256 in `scripts/models.mjs`. The hashes were checked against the ones Hugging Face publishes.
-  - All 18 files are included, about 450 MB, because phones, computers and browsers with WebGPU need different versions. GitHub Pages allows 1 GB for a site.
+  - All 24 files are included, about 800 MB, because browsers with and without WebGPU need different versions. The whole site is 881 MB and GitHub Pages allows 1 GB, so there is no room for another model.
   - GitHub Actions keeps a copy between builds, so most deployments do not need Hugging Face at all.
   - The security policy now allows connections to this site only, so a mistake in the code or a library cannot bring Hugging Face back.
 - **Music.** A region must contain at least one moment that scores 0.85 or more on Medium sensitivity. Of five openly licensed music clips measured, this rejects two that the threshold alone lets through. The others still have passages that score as speech, so music can be transcribed as invented words. A low speech confidence is a useful sign of it.
+
+## Choice of Whisper versions
+
+The owner reported poor transcripts. Word error rates were measured on 50 LibriSpeech clips, half with added noise:
+
+| Encoder, decoder | Clear | Noisy |
+| --- | --- | --- |
+| tiny q8, q8 (used at first) | 25.6% | 246% (loops) |
+| tiny q4, q8 (used now) | 12.8% | 88% |
+| base q8, q8 (used at first) | 10.9% | 50% |
+| base q4, q8 (used now without WebGPU) | 8.9% | 48% |
+| base q4, q4 (used now with WebGPU) | 8.7% | 44% |
+| base, uncompressed | 9.4% | 41% |
+| small q4, q8 (added) | 7.0% | 29% |
+
+- **The first encoder was the wrong choice.** The q4 encoder is smaller and makes fewer mistakes. The gain is large for tiny. For base it is slight, and small enough to be chance: in a browser check of 11 noisy clips, base did no better than before.
+- **Small was added** as the option for difficult recordings.
+- **Base is now the default everywhere** except devices reporting 4 GB of memory or less, because tiny is unusable with much noise.
+- WebGPU accuracy and speed have not been measured on a real graphics chip.
 
 ## Confidence
 
 - **Called confidence, never accuracy**, on screen and in every export. The tools cannot know when they are wrong.
 - **Whisper's scores are collected here**, because Transformers.js does not report them. A line's score is the average probability of its tokens before any rules are applied, including the ones that force timestamps.
-- **The 70% cut-off was chosen by testing.** Both models transcribed 108 clips from a small public LibriSpeech sample: 36 as recorded, 36 with noise added and 36 with heavy noise.
+- **The 75% cut-off was chosen by testing.** Each model transcribed 108 clips from a small public LibriSpeech sample: 36 as recorded, 36 with noise added and 36 with heavy noise.
 
-  | At 70%, including the repeat check | Whisper tiny | Whisper base |
-  | --- | --- | --- |
-  | Lines at least 20% wrong that were flagged | 98% | 88% |
-  | Fully correct lines that were flagged | 0% | 9% |
-  | Wrong words in flagged lines | 86% | 68% |
-  | Wrong words in unflagged lines | 7% | 12% |
-  | Unflagged lines with any mistake | 39% | 57% |
+  | At 75%, including the repeat check | Tiny | Base | Small |
+  | --- | --- | --- | --- |
+  | Lines at least 20% wrong that were flagged | 97% | 93% | 88% |
+  | Fully correct lines that were flagged | 38% | 18% | 9% |
+  | Wrong words in flagged lines | 86% | 57% | 54% |
+  | Wrong words in unflagged lines | 10% | 9% | 8% |
+  | Unflagged lines with any mistake | 44% | 54% | 45% |
 
 - **What that test does not cover:** it is English read aloud, with artificial noise, and a small sample. The cut-off may suit other languages, accents and conversations less well.
-- **Repeated text is flagged separately.** When Whisper loops, it is very confident: the four longest loops scored 88% to 93% with nearly every word wrong. A line is flagged if under half its six-character pieces are different, or if three lines in a row are the same. In the test this found 11 lines and all were wrong. Their score is hidden and left out of the average.
+- **Repeated text is flagged separately.** When Whisper loops, it is very confident: most loops scored 84% to 92% with nearly every word wrong. A line is flagged if under half its six-character pieces are different, or if three lines in a row are the same. In the test this found 9 lines and all were wrong. Their score is hidden and left out of the average.
 - **Editing a line removes its score and flag**, because both described the original words.
 - **The speech score is the average over a section, not the peak.** The peak is close to 100% for most music too.
 

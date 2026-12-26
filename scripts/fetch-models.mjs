@@ -37,10 +37,12 @@ async function download(url, path, expected) {
   }
 }
 
-const wanted = models.map((model) => modelDir(model).split('/')[1]);
+// Vite copies this whole folder into the site, so remove anything that is no longer listed.
+const wanted = new Set(models.flatMap((model) => Object.keys(model.files).map((name) => join(out, modelDir(model), name))));
 mkdirSync(join(out, 'models'), { recursive: true });
-for (const name of readdirSync(join(out, 'models'))) {
-  if (!wanted.includes(name)) rmSync(join(out, 'models', name), { recursive: true });
+for (const entry of readdirSync(join(out, 'models'), { recursive: true, withFileTypes: true })) {
+  const path = join(entry.parentPath, entry.name);
+  if (entry.isFile() && !wanted.has(path)) rmSync(path);
 }
 let fetched = 0;
 for (const model of models) {

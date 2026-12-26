@@ -2,7 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { openFile, position, transcribe, watchErrors, watchRequests } from './helpers';
 
-for (const model of ['tiny', 'base']) test(`Whisper ${model} transcribes a one-minute clip in the right places, sends nothing, then works offline`, async ({ page, context, baseURL }) => {
+for (const model of ['tiny', 'base', 'small']) test(`Whisper ${model} transcribes a one-minute clip in the right places, sends nothing, then works offline`, async ({ page, context, baseURL }) => {
   const errors = watchErrors(page);
   const requests = watchRequests(context);
   await page.goto('./');
@@ -28,8 +28,8 @@ for (const model of ['tiny', 'base']) test(`Whisper ${model} transcribes a one-m
   // "Ask not" is spoken at 3.3 seconds into each passage, and the passages start at 5, 26 and 47.
   const text = rows.join(' ').toLowerCase();
   expect(text.match(/fellow americans/g)).toHaveLength(3);
-  // Tiny sometimes hears "your" as "you are". Base must get it right.
-  const quote = model === 'tiny' ? /ask not what you(r| are) country can do for you/g : /ask not what your country can do for you/g;
+  // The smaller models sometimes mishear "ask" as "as" or "asked". Small must get every word right.
+  const quote = model === 'small' ? /ask not what your country can do for you/g : /as(k|ked)? not what your country can do for you/g;
   expect(text.match(quote)).toHaveLength(3);
 
   const secondPassage = lines.filter({ hasText: /fellow americans/i }).nth(1);
@@ -48,8 +48,8 @@ for (const model of ['tiny', 'base']) test(`Whisper ${model} transcribes a one-m
   await expect(page.getByTestId('speech-summary')).toContainText('of speech');
   await page.getByLabel('Accuracy').selectOption(model);
   await page.getByRole('button', { name: 'Transcribe', exact: true }).click();
-  await expect(page.getByTestId('progress')).toHaveCount(0, { timeout: 300_000 });
+  // Waiting for the words, not for progress to clear, which can be true before the work starts.
+  await expect(page.getByRole('list', { name: 'Transcript lines' })).toContainText(/country/i, { timeout: 300_000 });
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.getByRole('list', { name: 'Transcript lines' })).toContainText(/country/i);
   expect(errors).toEqual([]);
 });

@@ -11,12 +11,13 @@ export interface WhisperModel {
 
 export type Backend = 'webgpu' | 'wasm';
 
+/** The q8 encoders are bigger and make many more mistakes than q4: see DECISIONS.md. */
 export const PRECISION = {
-  webgpu: { encoder_model: 'fp32', decoder_model_merged: 'q4' },
-  wasm: { encoder_model: 'q8', decoder_model_merged: 'q8' },
+  webgpu: { encoder_model: 'q4', decoder_model_merged: 'q4' },
+  wasm: { encoder_model: 'q4', decoder_model_merged: 'q8' },
 } as const;
 
-const SUFFIX = { fp32: '', q4: '_q4', q8: '_quantized' } as const;
+const SUFFIX = { q4: '_q4', q8: '_quantized' } as const;
 
 export const MODELS: Record<ModelId, WhisperModel> = {
   tiny: {
@@ -24,14 +25,21 @@ export const MODELS: Record<ModelId, WhisperModel> = {
     name: 'Whisper tiny',
     repo: 'onnx-community/whisper-tiny',
     revision: 'ff4177021cc41f7db950912b73ea4fdf7d01d8e7',
-    bytes: { webgpu: 32_904_992 + 86_713_702, wasm: 10_124_990 + 30_719_241 },
+    bytes: { webgpu: 9_020_667 + 86_713_702, wasm: 9_020_667 + 30_719_241 },
   },
   base: {
     id: 'base',
     name: 'Whisper base',
     repo: 'onnx-community/whisper-base',
     revision: '27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c',
-    bytes: { webgpu: 82_468_078 + 123_602_419, wasm: 23_201_314 + 53_693_315 },
+    bytes: { webgpu: 18_772_451 + 123_602_419, wasm: 18_772_451 + 53_693_315 },
+  },
+  small: {
+    id: 'small',
+    name: 'Whisper small',
+    repo: 'onnx-community/whisper-small',
+    revision: '36050c46d777d46dc4b5f43f6d90574fc38f8732',
+    bytes: { webgpu: 66_182_104 + 233_149_327, wasm: 66_182_104 + 156_750_845 },
   },
 };
 

@@ -31,7 +31,7 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
-      # Saves downloading about 450 MB for every build. The build checks each file's SHA-256 either way.
+      # Saves downloading about 800 MB for every build. The build checks each file's SHA-256 either way.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: public/models
