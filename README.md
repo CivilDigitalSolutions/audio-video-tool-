@@ -1,0 +1,91 @@
+# Civil Transcribe
+
+Finds the speech in audio and video, transcribes it with timestamps, and can check video for faces, common objects and on-screen text. Everything runs in the browser. Recordings, transcripts and results never leave the device.
+
+**Live site:** https://civildigitalsolutions.github.io/audio-video-tool-/ (the final hyphen is part of the address)
+
+## What it does
+
+- Opens audio or video, or records from the microphone.
+- Shows where speech is on a waveform, with the total and percentage.
+- Transcribes with Whisper. Click a line to play from there, or edit it.
+- For video, optionally marks faces and objects, and reads English on-screen text.
+- Exports PDF, Excel, CSV, TXT, SRT, VTT and JSON.
+- Installs as an app, and works offline once the model you need has been downloaded.
+
+It does not identify people, label who is speaking or detect AI-generated media.
+
+## Set up
+
+You need Node 22.12 or later.
+
+```sh
+npm ci
+npm run dev
+```
+
+| Command | What it does |
+| --- | --- |
+| `npm run build` | Copies the engine files, builds to `dist`, then checks it for trackers and secrets |
+| `npm run preview` | Serves the build at `http://localhost:4173/audio-video-tool-/` |
+| `npm run lint`, `npm run typecheck`, `npm test` | Static checks and unit tests |
+| `npm run test:e2e` | Browser tests against the build. Run `npx playwright install chromium` and `npm run build` first |
+| `npm run test:model` | Runs real Whisper tiny and base, about 120 MB of downloads. Not run in CI |
+
+To run the browser tests against the live site, set `LIVE_URL` to its address.
+
+## How it is built
+
+```
+src/
+  app/          screens, state and the controller that runs each analysis
+  components/   timeline, transcript, player, panels
+  engines/      starts, cancels and talks to each engine
+  workers/      speech detection, Whisper, face and object detection
+  lib/          decoding, resampling, regions, exports, storage, device checks
+scripts/        engine files, licences and build checks
+vendor/models/  face and object detection models
+```
+
+1. The browser decodes the file to 16 kHz mono. If it cannot, Mediabunny reads it with WebCodecs.
+2. Silero VAD finds speech.
+3. Nearby speech is grouped into chunks under 30 seconds. Whisper transcribes each chunk, and the chunk's start time is added to its timestamps.
+4. For video, frames are sampled at a chosen interval. MediaPipe looks for faces and objects. Tesseract reads text, skipping frames that have barely changed.
+
+Each engine runs in its own worker and loads only when needed. Cancelling ends the worker. `src/engines/protocol.ts` defines the messages, and `src/app/controller.ts` holds the logic, separate from React.
+
+The reasons behind these choices are in [DECISIONS.md](DECISIONS.md). Licences are in [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## Limits
+
+- Transcripts contain mistakes, more so with Whisper tiny, background noise, accents and several people talking at once.
+- Music can be mistaken for speech and transcribed as invented words.
+- Each file is transcribed in one language.
+- On-screen text is read in English only.
+- The app warns above 30 minutes on phones and 2 hours on computers.
+- In a PDF, text in non-Latin scripts is a picture, so it cannot be selected.
+- Faces that are small, turned away or far from the camera are often missed.
+
+## Browser support
+
+| Browser | Status |
+| --- | --- |
+| Chrome and Edge, desktop and Android | Supported. Automated tests run in Chromium |
+| Safari 17 or later, Firefox | Expected to work, but not tested |
+
+WebGPU is used when the browser offers it. Without it, everything still works, more slowly.
+
+## Privacy and security
+
+- The only outside service contacted is Hugging Face, to download a model after you agree. GitHub Pages hosts the app. Both see your IP address.
+- A Content Security Policy limits the page and its workers to this site and Hugging Face. Tests check that nothing else is contacted and that no request carries data.
+- **All GitHub Pages sites on one account share an address.** Another app published from this account could read results saved here. If you publish anything here that you do not fully trust, give this app its own domain.
+- Do not upgrade `@mediapipe/tasks-vision` past 0.10.35. Later versions send usage data to Google.
+
+## Deployment
+
+A push to `main` runs every check, then deploys to GitHub Pages. A failing check stops the deployment. Pull requests run the checks without deploying.
+
+Set up once: in **Settings > Pages**, set **Source** to **GitHub Actions**. On a free GitHub plan the repository must be public.
+
+If you rename the repository, change `BASE` in `vite.config.ts` and `playwright.config.ts`. The live address will change and installed copies will stop updating.

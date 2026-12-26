@@ -115,7 +115,7 @@ export default defineConfig({
             urlPattern: ({ url, sameOrigin }) =>
               sameOrigin && (url.pathname.includes('/engines/') || /\.worker-[^/]+\.js$/.test(url.pathname)),
             handler: 'CacheFirst',
-            options: { cacheName: 'engines', matchOptions: { ignoreVary: true }, cacheableResponse: { statuses: [200] } },
+            options: { cacheName: 'civil-transcribe-engines', matchOptions: { ignoreVary: true }, cacheableResponse: { statuses: [200] } },
           },
         ],
       },

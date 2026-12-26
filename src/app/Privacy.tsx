@@ -26,6 +26,10 @@ export function Privacy() {
         You can delete both at any time under “Saved on this device”. Clearing this site’s data in your browser also removes
         everything. Anyone who can use this browser profile can open results you have saved.
       </p>
+      <p>
+        Other websites cannot read this data, with one exception: apps published by the same GitHub account share this site’s
+        address, so your browser treats them as one site. For sensitive recordings, export your results and do not press Save.
+      </p>
       <h2>Microphone</h2>
       <p>The app asks for the microphone only when you press Record, and turns it off when you stop.</p>
       <h2>Faces</h2>

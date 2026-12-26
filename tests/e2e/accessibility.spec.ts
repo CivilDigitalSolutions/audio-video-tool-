@@ -37,13 +37,16 @@ for (const colorScheme of ['light', 'dark'] as const) {
 }
 
 test('the main flow works from the keyboard alone', async ({ page }) => {
+  // Listening from the start gives Playwright time to take over the file picker before Enter.
+  const picker = page.waitForEvent('filechooser');
   await page.goto('./');
+  await expect(page.getByRole('button', { name: 'Choose a file' })).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Choose a file' })).toBeFocused();
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Enter')]);
-  await chooser.setFiles('tests/fixtures/speech.wav');
+  await page.keyboard.press('Enter');
+  await (await picker).setFiles('tests/fixtures/speech.wav');
   await expect(page.getByTestId('speech-summary')).toContainText('of speech');
 });

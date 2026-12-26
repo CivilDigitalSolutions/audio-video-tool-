@@ -35,9 +35,12 @@ export const MODELS: Record<ModelId, WhisperModel> = {
   },
 };
 
-/** The cache Transformers.js uses. */
-export const MODEL_CACHE = 'transformers-cache';
-export const ENGINE_CACHE = 'engines';
+/**
+ * Every GitHub Pages site on an account shares one set of caches, so these names must be specific
+ * to this app. vite.config.ts repeats the engine cache name for the service worker.
+ */
+export const MODEL_CACHE = 'civil-transcribe-models';
+export const ENGINE_CACHE = 'civil-transcribe-engines';
 /** Hosts send Vary headers that would make a stored copy look like a different file. */
 const ANY_VARY = { ignoreVary: true };
 

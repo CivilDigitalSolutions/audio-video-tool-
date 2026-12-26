@@ -30,5 +30,13 @@ if (!readFileSync('dist/index.html', 'utf8').includes('Content-Security-Policy')
   console.error('dist/index.html has no Content Security Policy');
   failed = true;
 }
+// A glob library upgrade once made the service worker skip every script, with no warning.
+const serviceWorker = readFileSync('dist/sw.js', 'utf8');
+for (const name of readdirSync('dist/assets').filter((n) => /\.(js|css)$/.test(n) && !/\.worker-/.test(n))) {
+  if (!serviceWorker.includes(`assets/${name}`)) {
+    console.error(`dist/sw.js does not store assets/${name}, so the app would not open offline`);
+    failed = true;
+  }
+}
 if (failed) process.exit(1);
-console.log(`dist checked: ${files.length} files, no trackers or secrets found`);
+console.log(`dist checked: ${files.length} files, no trackers or secrets, app stored for offline use`);

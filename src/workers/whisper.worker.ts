@@ -7,7 +7,7 @@ import {
   type ProgressInfo,
 } from '@huggingface/transformers';
 import { serve } from '../engines/protocol';
-import { PRECISION, type Backend } from '../lib/models';
+import { MODEL_CACHE, PRECISION, type Backend } from '../lib/models';
 import { placeSegments } from '../lib/regions';
 import { int16ToFloat } from '../lib/resample';
 import type { Region, Segment } from '../lib/types';
@@ -64,6 +64,7 @@ serve<WhisperPayload, WhisperPartial, WhisperResult>(async (payload, { progress,
   const { repo, revision, backend, base, chunks } = payload;
   env.logLevel = LogLevel.ERROR;
   env.allowLocalModels = false;
+  env.cacheKey = MODEL_CACHE;
   // Transformers.js looks up some configuration files on "main" whatever revision it is given.
   // Fixing the revision in the address pins those too, and lets them load offline.
   env.remotePathTemplate = `{model}/resolve/${revision}/`;
