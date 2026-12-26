@@ -1,0 +1,34 @@
+// Fails the build if a dependency brings back a tracker or CDN, or a secret-shaped string appears.
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+const BANNED = [
+  [/odml\.pa\.googleapis\.com/, 'MediaPipe usage logging (1.0.0 and later). Stay on 0.10.35.'],
+  [/google-analytics\.com|googletagmanager\.com|sentry\.io/, 'an analytics endpoint'],
+  [/\bhf_[A-Za-z0-9]{30,}|\bgh[pousr]_[A-Za-z0-9]{30,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY/, 'something that looks like a secret', true],
+];
+const walk = (dir) =>
+  readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? walk(path) : [path];
+  });
+
+let failed = false;
+const files = walk('dist');
+for (const file of files.filter((f) => /\.(js|mjs|html|css|json|webmanifest)$/.test(f))) {
+  const text = readFileSync(file, 'utf8');
+  for (const [pattern, why, ownCodeOnly] of BANNED) {
+    // Base64 WASM in the vendored engines matches key patterns by chance.
+    if (ownCodeOnly && file.startsWith(join('dist', 'engines'))) continue;
+    if (pattern.test(text)) {
+      console.error(`${file} contains ${why}`);
+      failed = true;
+    }
+  }
+}
+if (!readFileSync('dist/index.html', 'utf8').includes('Content-Security-Policy')) {
+  console.error('dist/index.html has no Content Security Policy');
+  failed = true;
+}
+if (failed) process.exit(1);
+console.log(`dist checked: ${files.length} files, no trackers or secrets found`);
