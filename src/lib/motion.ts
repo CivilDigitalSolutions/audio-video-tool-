@@ -1,9 +1,13 @@
 import type { Box } from './types';
 
 export const GRID = { width: 160, height: 90 };
-/** Brightness difference, out of 255, that counts as a change. Camera noise stays below it. */
-const CHANGE = 18;
-const MIN_CELLS = 3;
+/**
+ * Brightness difference, out of 255, that counts as a change. It depends on how noisy the camera is, so
+ * that people in the dark, who differ little from what is behind them, are noticed on a clean picture.
+ */
+const LEAST_CHANGE = 7;
+const MOST_CHANGE = 18;
+const MIN_CELLS = 2;
 const MAX_AREAS = 4;
 /** A clock in the picture changes in the same place nearly all the time. People do not. */
 const RESTLESS = 0.4;
@@ -16,14 +20,16 @@ export class MotionFinder {
   private readonly restless = new Float32Array(GRID.width * GRID.height);
   private samples = 0;
   private clock: Uint8Array | null = null;
+  private change = MOST_CHANGE;
 
   /** Areas that differ from the last picture that was checked, largest first. Null means check everything. */
   compare(next: Uint8Array): Box[] | null {
     if (this.previous) {
+      this.learnNoise(next, this.previous);
       this.samples++;
       const weight = Math.max(1 / this.samples, 1 / 300);
       for (let i = 0; i < next.length; i++) {
-        const changed = Math.abs(next[i]! - this.previous[i]!) > CHANGE ? 1 : 0;
+        const changed = Math.abs(next[i]! - this.previous[i]!) > this.change ? 1 : 0;
         this.restless[i]! += (changed - this.restless[i]!) * weight;
       }
     }
@@ -31,13 +37,23 @@ export class MotionFinder {
     if (!this.reference) return null;
     if (this.samples >= LEARNING_SAMPLES && (!this.clock || this.samples % 50 === 0)) this.findClock();
     const changed = new Uint8Array(next.length);
-    for (let i = 0; i < next.length; i++) if (Math.abs(next[i]! - this.reference[i]!) > CHANGE) changed[i] = 1;
+    for (let i = 0; i < next.length; i++) if (Math.abs(next[i]! - this.reference[i]!) > this.change) changed[i] = 1;
     return this.areas(changed);
   }
 
   /** Call once a picture has been checked for people, so only later changes count. */
   checked(picture: Uint8Array) {
     this.reference = picture;
+  }
+
+  /** Most of a fixed camera's picture is the same from one moment to the next, so what differs there is noise. */
+  private learnNoise(next: Uint8Array, previous: Uint8Array) {
+    const counts = new Uint32Array(256);
+    for (let i = 0; i < next.length; i++) counts[Math.abs(next[i]! - previous[i]!)]!++;
+    let typical = 0;
+    for (let seen = counts[0]!; seen < next.length * 0.8; seen += counts[typical]!) typical++;
+    const wanted = Math.min(MOST_CHANGE, Math.max(LEAST_CHANGE, 4 * typical + 3));
+    this.change += (wanted - this.change) * 0.3;
   }
 
   /** Marks the restless cells and a little either side, because a clock's other digits change less often. */
@@ -91,9 +107,6 @@ export class MotionFinder {
   }
 }
 
-/** Close-ups for objects are never smaller than this many pixels. The detector looks at 448. */
-const SQUARE = 224;
-
 export function join(a: Box, b: Box): Box {
   const x = Math.min(a.x, b.x);
   const y = Math.min(a.y, b.y);
@@ -112,38 +125,43 @@ export const overlap = (a: Box, b: Box) =>
   Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *
   Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
 
-/** Areas to look at closely. Areas that nearly cover each other are looked at once. */
-export function closeUps(areas: Box[], least: number): Box[] {
+/** Close-ups are never smaller than this many pixels. The detectors look at about 400. */
+const SMALLEST = 224;
+
+/** Overlapping squares of `side` pixels that cover a box. */
+export function tiles(box: Box, side: number, frame: { width: number; height: number }): Box[] {
+  const [width, height] = [Math.min(1, side / frame.width), Math.min(1, side / frame.height)];
+  const along = (start: number, length: number, size: number) => {
+    const first = Math.min(1 - size, Math.max(0, start));
+    const last = Math.min(1 - size, Math.max(0, start + length - size));
+    if (length <= size) return [Math.min(1 - size, Math.max(0, start + (length - size) / 2))];
+    const steps = Math.ceil((last - first) / (size * 0.75));
+    return Array.from({ length: steps + 1 }, (_, i) => first + ((last - first) * i) / Math.max(1, steps));
+  };
+  return along(box.y, box.height, height).flatMap((y) => along(box.x, box.width, width).map((x) => ({ x, y, width, height })));
+}
+
+/**
+ * Square looks at each area. The detectors squash every picture into a square, so a wide close-up makes
+ * people and objects too thin to recognise. Long areas are covered by several squares. Areas that nearly
+ * cover each other are looked at once.
+ */
+export function closeUps(areas: Box[], frame: { width: number; height: number }): Box[] {
   const kept: Box[] = [];
   for (const area of areas) {
-    const wide = expand(area, 0.25, least);
-    const parts = wide.width > 0.6 ? [{ ...wide, width: wide.width * 0.55 }, { ...wide, x: wide.x + wide.width * 0.45, width: wide.width * 0.55 }] : [wide];
-    for (const part of parts) {
+    const [w, h] = [area.width * frame.width, area.height * frame.height];
+    const side = Math.min(frame.width, frame.height, Math.max(SMALLEST, 1.5 * Math.min(w, h), Math.max(w, h) / 2.5));
+    for (const part of tiles(expand(area, 0.1, 0), side, frame)) {
       if (!kept.some((other) => overlap(part, other) > 0.8 * part.width * part.height)) kept.push(part);
     }
   }
   return kept;
 }
 
-/**
- * Tight square looks at small areas, for objects. The detector squashes every picture into a square, so
- * wide close-ups distort objects and leave small ones too small. Sizes are in pixels.
- */
-export function squares(areas: Box[], frame: { width: number; height: number }): Box[] {
-  const kept: Box[] = [];
-  for (const area of areas) {
-    const side = Math.max(SQUARE, 1.5 * Math.max(area.width * frame.width, area.height * frame.height));
-    if (side > Math.min(frame.width, frame.height)) continue;
-    const [width, height] = [side / frame.width, side / frame.height];
-    const part = {
-      x: Math.min(1 - width, Math.max(0, area.x + (area.width - width) / 2)),
-      y: Math.min(1 - height, Math.max(0, area.y + (area.height - height) / 2)),
-      width,
-      height,
-    };
-    if (!kept.some((other) => overlap(part, other) > 0.8 * width * height)) kept.push(part);
-  }
-  return kept;
+/** Looks that cover a whole area at two scales, so that near and far things are both found. */
+export function everywhere(area: Box, frame: { width: number; height: number }): { near: Box[]; far: Box[] } {
+  const side = Math.max(SMALLEST, Math.min(area.width * frame.width, area.height * frame.height));
+  return { near: tiles(area, side, frame), far: side > 1.5 * SMALLEST ? tiles(area, Math.max(SMALLEST, side * 0.55), frame) : [] };
 }
 
 /** The same thing is often found in the whole picture and again in a close-up. Keeps the surer one. */

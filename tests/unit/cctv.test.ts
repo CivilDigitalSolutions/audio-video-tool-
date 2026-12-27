@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import { CCTV_NOTICE, cctvCsv, cctvJson, fileState } from '../../src/lib/export/cctv';
 import { roughTime } from '../../src/lib/format';
-import { GRID, MotionFinder, closeUps, expand, squares, withoutRepeats } from '../../src/lib/motion';
+import { isCutOff } from '../../src/engines/cctv';
+import { GRID, MotionFinder, closeUps, everywhere, expand, withoutRepeats } from '../../src/lib/motion';
 import { NO_FILTER, applyFilter, describeFilter, inArea, inHours, upgrade } from '../../src/lib/review';
 import { OBJECT_GROUPS, objectNames, soughtAfter } from '../../src/lib/objects';
 import { LONGEST, Lookout, SightingTracker, realTime, sightingTimes, whatSeen } from '../../src/lib/sightings';
-import type { Sighting, CctvFile, CctvResult } from '../../src/lib/types';
+import type { Box, Sighting, CctvFile, CctvResult } from '../../src/lib/types';
 
 const scene = (...blocks: { x: number; y: number; w: number; h: number; level?: number }[]) => {
   const grid = new Uint8Array(GRID.width * GRID.height).fill(100);
@@ -54,22 +55,32 @@ describe('movement', () => {
     expect([10, 30, 50, 70, 90, 110, 130].every(covered)).toBe(true);
   });
 
-  test('close-ups stay inside the picture and cover wide areas in parts', () => {
+  const frame = { width: 1280, height: 720 };
+  const covers = (parts: Box[], x: number, y: number) => parts.some((p) => p.x <= x && x <= p.x + p.width && p.y <= y && y <= p.y + p.height);
+
+  test('expands a box but keeps it inside the picture', () => {
     expect(expand({ x: 0.95, y: 0, width: 0.05, height: 0.1 }, 0.25, 0.3)).toEqual({ x: 0.7, y: 0, width: 0.3, height: 0.3 });
-    expect(closeUps([box, { ...box, x: 0.41 }], 0.3)).toHaveLength(1);
-    const wide = closeUps([{ x: 0, y: 0.2, width: 1, height: 0.4 }], 0.3);
-    expect(wide).toHaveLength(2);
-    expect(wide[0]!.x + wide[0]!.width).toBeGreaterThan(wide[1]!.x);
   });
 
-  test('square close-ups stay inside the picture and skip large areas', () => {
-    const frame = { width: 1280, height: 720 };
-    const [corner] = squares([{ x: 0.98, y: 0.98, width: 0.02, height: 0.02 }], frame);
-    expect(corner!.width * 1280).toBeCloseTo(224);
-    expect(corner!.height * 720).toBeCloseTo(224);
-    expect(corner!.x + corner!.width).toBeCloseTo(1);
-    expect(squares([{ x: 0, y: 0, width: 0.9, height: 0.9 }], frame)).toEqual([]);
-    expect(squares([box, { ...box, x: box.x + 0.005 }], frame)).toHaveLength(1);
+  test('close-ups are square, inside the picture, and cover long areas in parts', () => {
+    const small = closeUps([{ x: 0.98, y: 0.98, width: 0.02, height: 0.02 }], frame);
+    expect(small).toHaveLength(1);
+    const long = closeUps([{ x: 0, y: 0.4, width: 1, height: 0.15 }], frame);
+    expect(long.length).toBeGreaterThan(2);
+    for (const x of [0.01, 0.2, 0.4, 0.6, 0.8, 0.99]) expect(covers(long, x, 0.47)).toBe(true);
+    for (const p of [...small, ...long, ...Object.values(everywhere({ x: 0, y: 0, width: 1, height: 1 }, frame)).flat()]) {
+      expect(p.width * 1280).toBeCloseTo(p.height * 720);
+      expect(p.x).toBeGreaterThanOrEqual(0);
+      expect(p.x + p.width).toBeLessThanOrEqual(1.0001);
+      expect(p.y + p.height).toBeLessThanOrEqual(1.0001);
+    }
+    expect(closeUps([box, { ...box, x: box.x + 0.005 }], frame)).toHaveLength(1);
+  });
+
+  test('looks everywhere, even in portrait', () => {
+    for (const size of [frame, { width: 720, height: 1280 }, { width: 352, height: 288 }]) {
+      for (const parts of Object.values(everywhere({ x: 0, y: 0, width: 1, height: 1 }, size))) if (parts.length > 0) for (let x = 0; x <= 1; x += 0.05) for (let y = 0; y <= 1; y += 0.05) expect(covers(parts, x, y)).toBe(true);
+    }
   });
 
   test('counts a person found twice only once', () => {
@@ -163,6 +174,7 @@ describe('looking for objects', () => {
   });
 
   test('an object seen in one picture only is not listed until it is confirmed', () => {
+    const thing = (label: string) => ({ label, score: label === 'person' ? 0.9 : 0.4, box: { x: 0.1, y: 0.4, width: 0.1, height: 0.2 } });
     const lookout = new Lookout('a', 1, 2);
     expect(lookout.add(0, [thing('backpack'), thing('person')], null, draw).map((s) => s.label)).toEqual(['person']);
     expect(lookout.doubts).toEqual([thing('backpack').box]);
@@ -177,12 +189,55 @@ describe('looking for objects', () => {
 
   test('a parked car is not looked at again because another car is in doubt', () => {
     const lookout = new Lookout('a', 1, 2);
-    const [parked, passing] = [thing('car'), thing('car', 0.6)];
+    const [parked, passing] = [thing('car'), { ...thing('car', 0.6), score: 0.4 }];
     for (let t = 0; t <= 100; t++) lookout.add(t, [parked], null, draw);
     lookout.add(101, [parked, passing], null, draw);
     expect(lookout.doubts).toEqual([passing.box]);
     lookout.add(102, [], lookout.doubts, draw);
     expect(lookout.doubts).toEqual([]);
+  });
+
+  test('someone standing still stays in view while others move', () => {
+    const lookout = new Lookout('a', 1);
+    const [still, walker] = [thing('person', 0.1), thing('person', 0.7)];
+    lookout.add(0, [still, walker], null, draw);
+    for (let t = 1; t <= 30; t++) lookout.add(t, [walker], [walker.box], draw);
+    expect(lookout.add(31, [], [walker.box], draw)).toMatchObject([{ start: 0, end: 31, count: 2 }]);
+    expect(lookout.people).toEqual([still.box]);
+    expect(lookout.add(32, [], [still.box], draw)).toEqual([]);
+  });
+
+  test('a weak find of a person must be confirmed by a second look', () => {
+    const weak = { ...thing('person'), score: 0.45 };
+    const lookout = new Lookout('a', 1, 2);
+    expect(lookout.add(0, [weak], null, draw)).toEqual([]);
+    expect(lookout.doubtfulPeople(1)).toEqual([weak.box]);
+    expect(lookout.add(1, [], [weak.box], draw)).toEqual([]);
+    expect(lookout.people).toEqual([]);
+    lookout.add(30, [weak], null, draw);
+    expect(lookout.add(31, [weak], [weak.box], draw)).toMatchObject([{ start: 30, end: 31 }]);
+    expect(lookout.doubtfulPeople(32)).toEqual([]);
+    expect(lookout.doubtfulPeople(41)).toEqual([weak.box]);
+  });
+
+  test('an object is kept until the place where something moved has been looked at', () => {
+    const cat = thing('cat');
+    const lookout = new Lookout('a', 1);
+    lookout.add(0, [cat], null, draw);
+    expect(lookout.add(1, [], [cat.box], draw, [])).toMatchObject([{ label: 'cat', end: 1 }]);
+    expect(lookout.unsettled).toEqual([cat.box]);
+    // It turns up elsewhere before its old place has been checked, and is still counted once.
+    expect(lookout.add(2, [thing('cat', 0.7)], [], draw, [])).toMatchObject([{ end: 2, count: 1 }]);
+    expect(lookout.add(3, [], [], draw, [cat.box])).toMatchObject([{ end: 3, count: 1 }]);
+    expect(lookout.unsettled).toEqual([]);
+  });
+
+  test('leaves out pieces of things cut off by the edge of a close-up', () => {
+    const part = { x: 0.3, y: 0, width: 0.3, height: 0.5 };
+    expect(isCutOff({ x: 0, y: 0.4, width: 0.2, height: 0.2 }, part)).toBe(true);
+    expect(isCutOff({ x: 0.4, y: 0, width: 0.2, height: 0.2 }, part)).toBe(false); // the edge of the whole picture
+    expect(isCutOff({ x: 0.4, y: 0.4, width: 0.2, height: 0.2 }, part)).toBe(false);
+    expect(isCutOff({ x: 0, y: 0.4, width: 0.9, height: 0.2 }, part)).toBe(false);
   });
 
   test('names all 80 types the detector knows, once each', () => {

@@ -8,9 +8,9 @@ Licences were checked on 26 December 2026. All of them allow this use, including
 | --- | --- | --- |
 | React, React DOM | Interface | MIT |
 | Transformers.js (`@huggingface/transformers`) | Running Whisper | Apache-2.0 |
-| ONNX Runtime Web | Running models | MIT |
+| ONNX Runtime Web | Running Whisper, speech detection and object detection | MIT |
 | `@ricky0123/vad-web` | Speech detection | ISC |
-| MediaPipe Tasks Vision 0.10.35 | Face and object detection | Apache-2.0 |
+| MediaPipe Tasks Vision 0.10.35 | Finding faces, and people on CCTV | Apache-2.0 |
 | Tesseract.js and Tesseract.js Core | On-screen text | Apache-2.0 |
 | Mediabunny | Reading media files | MPL-2.0, used unmodified |
 | idb | Saved results | ISC |
@@ -32,6 +32,7 @@ MPL-2.0 asks for the source of any changes made to Mediabunny's own files. This 
 | Silero VAD | Included in `@ricky0123/vad-web` | MIT | Copied into the build |
 | BlazeFace short range | Google MediaPipe models | Apache-2.0 | `vendor/models` |
 | EfficientDet-Lite2, int8 | Google MediaPipe models | Apache-2.0 | `vendor/models` |
+| RF-DETR nano, int8 | `onnx-community/rfdetr_nano-ONNX`, commit `eae21ce` | Apache-2.0 | Downloaded from Hugging Face by the build, unmodified, and hosted on this site |
 | Tesseract English data | `@tesseract.js-data/eng` | Apache-2.0 data, MIT package | Copied into the build |
 
 SHA-256 of the committed models:

@@ -43,6 +43,15 @@ export const MODELS: Record<ModelId, WhisperModel> = {
   },
 };
 
+/** RF-DETR nano. Finds more objects with fewer mistakes than MediaPipe's detector, but is slower. */
+export const DETECTOR = {
+  name: 'RF-DETR nano (int8)',
+  repo: 'onnx-community/rfdetr_nano-ONNX',
+  revision: 'eae21cee0687a91bcf9fa071605c48d7705d2d91',
+  file: 'onnx/model_quantized.onnx',
+  bytes: 28_826_010,
+};
+
 /**
  * Every GitHub Pages site on an account shares one set of caches, so these names must be specific
  * to this app. vite.config.ts repeats the engine cache name for the service worker.
@@ -53,8 +62,10 @@ export const ENGINE_CACHE = 'civil-transcribe-engines';
 const ANY_VARY = { ignoreVary: true };
 
 /** The folder on this site that holds a model. scripts/fetch-models.mjs fills it at build time. */
-export const modelBase = ({ repo, revision }: WhisperModel) =>
+export const modelBase = ({ repo, revision }: Pick<WhisperModel, 'repo' | 'revision'>) =>
   new URL(`${import.meta.env.BASE_URL}models/${repo.split('/')[1]}-${revision.slice(0, 12)}/`, location.href).href;
+
+export const detectorUrl = () => modelBase(DETECTOR) + DETECTOR.file;
 
 export function weightUrls(model: WhisperModel, backend: Backend): string[] {
   return Object.entries(PRECISION[backend]).map(
@@ -74,10 +85,44 @@ export async function isModelDownloaded(model: WhisperModel, backend: Backend): 
 export async function pruneModels(): Promise<void> {
   if (!('caches' in globalThis) || !(await caches.has(MODEL_CACHE))) return;
   const cache = await caches.open(MODEL_CACHE);
-  const current = Object.values(MODELS).map(modelBase);
+  const current = [...Object.values(MODELS), DETECTOR].map(modelBase);
   for (const request of await cache.keys()) {
     if (!current.some((base) => request.url.startsWith(base))) await cache.delete(request);
   }
+}
+
+/** Stores a model file for offline use. False if it could not be downloaded. If storage is full, the worker fetches it itself. */
+export async function cacheModel(
+  url: string,
+  bytes: number,
+  signal: AbortSignal,
+  onProgress?: (done: number, total: number) => void,
+): Promise<boolean> {
+  if (!('caches' in globalThis)) return true;
+  const cache = await caches.open(MODEL_CACHE).catch(() => null);
+  if (!cache || (await cache.match(url, ANY_VARY))) return true;
+  const response = await fetch(url, { signal, credentials: 'omit' }).catch((error: unknown) => {
+    if (signal.aborted) throw error;
+    return null;
+  });
+  if (!response?.ok || !response.body) return false;
+  let done = 0;
+  const counted = response.body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(part, controller) {
+        done += part.length;
+        onProgress?.(done, bytes);
+        controller.enqueue(part);
+      },
+    }),
+  );
+  try {
+    await cache.put(url, new Response(counted, { headers: { 'content-type': 'application/octet-stream' } }));
+  } catch (error) {
+    if (signal.aborted) throw error;
+    console.warn('Could not store the detector for offline use', error);
+  }
+  return true;
 }
 
 /** Engine files are included: they are re-fetched from this site when next needed. */

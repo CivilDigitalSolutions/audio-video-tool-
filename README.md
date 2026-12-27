@@ -57,8 +57,8 @@ vendor/models/  face and object detection models
 1. The browser decodes the file to 16 kHz mono. If it cannot, Mediabunny reads it with WebCodecs.
 2. Silero VAD finds speech.
 3. Nearby speech is grouped into chunks under 30 seconds. Whisper transcribes each chunk, and the chunk's start time is added to its timestamps.
-4. For video, frames are sampled at a chosen interval. MediaPipe looks for faces and objects. Tesseract reads text, skipping frames that have barely changed.
-5. For CCTV, `src/engines/footage.ts` reads the file a little at a time. Pictures that have not changed are skipped. Where something moved, MediaPipe looks for people in a close-up of that area.
+4. For video, frames are sampled at a chosen interval. MediaPipe looks for faces and RF-DETR for objects. Tesseract reads text, skipping frames that have barely changed.
+5. For CCTV, `src/engines/footage.ts` reads the file a little at a time. Pictures that have not changed are skipped. Where something moved, MediaPipe looks for people in a close-up of that area. If objects were chosen, RF-DETR, which is slower and more accurate, looks for those.
 
 Each engine runs in its own worker and loads only when needed. Cancelling ends the worker. `src/engines/protocol.ts` defines the messages, and `src/app/controller.ts` holds the logic, separate from React.
 
@@ -103,9 +103,10 @@ Each tool reports how sure it was. This is **not** accuracy, which can only be m
 - On-screen text is read in English only.
 - The app warns above 30 minutes on phones and 2 hours on computers.
 - In a PDF, text in non-Latin scripts is a picture, so it cannot be selected.
+- In a test with people 40 pixels tall, a CCTV scan found all 40 in daylight and 24 of 40 in the dark.
 - A CCTV scan can miss people, above all when they are far away, partly hidden, in the dark or in view for less than the chosen interval. A gap does not prove that nobody was there.
 - CCTV scans expect a fixed camera. A camera that moves makes every picture count as changed, so scanning is slower.
-- Finding objects on CCTV is much less reliable than finding people. In a test it found 23 of 50 objects at 160 pixels across and 11 of 50 at 40 pixels. Dark coats are often taken for bags. It finds types of object, not one particular item.
+- Finding objects on CCTV is much less reliable than finding people. In a test it found 27 of 45 objects at 160 pixels across and 12 of 45 at 40 pixels, and it missed nearly every knife, handbag and backpack. Some finds are wrong. It finds types of object, not one particular item.
 - The review log and reviewers' names are not verified or protected against deliberate tampering. A fingerprint shows that a file has not changed since it was scanned, and nothing about before then.
 - A clip starts and ends at pictures the recorder stored whole, so it is usually a few seconds longer than the sighting.
 - Recorders' own formats, such as `.dav`, cannot be opened. Export as MP4 (H.264) instead. H.265 works only if the browser and computer support it.

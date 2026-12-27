@@ -4,6 +4,7 @@ import type { Detection, ScreenText, VisionFrame } from '../lib/types';
 import workerUrl from '../workers/vision.worker.ts?worker&url';
 import type { VisionPayload } from '../workers/vision.worker';
 import { EngineClient } from './client';
+import { openDetectors, type ObjectDetector } from './detector';
 import { hasChanged, sampleFrames, thumbprint } from './frames';
 import { OcrEngine } from './ocr';
 
@@ -22,7 +23,10 @@ export interface VideoHandlers {
   onText: (text: ScreenText) => void;
 }
 
-export const MODEL_FILES = { face: 'blaze_face_short_range.tflite', object: 'efficientdet_lite2.tflite' } as const;
+const FACE_MODEL = 'blaze_face_short_range.tflite';
+/** Used by CCTV scans, where speed matters most. */
+export const PEOPLE_MODEL = 'efficientdet_lite2.tflite';
+const OBJECTS_FROM = 0.4;
 
 /** MediaPipe cannot start without WebGL, even though it runs on the processor. */
 export function needGraphics() {
@@ -41,23 +45,21 @@ export async function analyseVideo(
   options: VideoOptions,
   { signal, onProgress, onFrame, onText }: VideoHandlers,
 ): Promise<void> {
-  const kinds: Detection['kind'][] = [
-    ...(options.faces ? (['face'] as const) : []),
-    ...(options.objects ? (['object'] as const) : []),
-  ];
-  const detectors: EngineClient<VisionPayload, Detection[]>[] = [];
+  const detectors: (EngineClient<VisionPayload, Detection[]> | ObjectDetector)[] = [];
   let ocr: OcrEngine | null = null;
   try {
     onProgress('Loading the video tools', 0, 0);
-    if (kinds.length > 0) {
+    if (options.faces) {
       needGraphics();
       const base = engineBase('vision');
-      await cacheEngine('vision', [workerUrl, ...kinds.map((kind) => base + MODEL_FILES[kind])]);
-      for (const kind of kinds) {
-        const detector = new EngineClient<VisionPayload, Detection[]>(workerUrl);
-        detectors.push(detector);
-        await detector.run({ type: 'load', base, kind }, { signal });
-      }
+      await cacheEngine('vision', [workerUrl, base + FACE_MODEL]);
+      const detector = new EngineClient<VisionPayload, Detection[]>(workerUrl);
+      detectors.push(detector);
+      await detector.run({ type: 'load', base, kind: 'face' }, { signal });
+    }
+    if (options.objects) {
+      const onDownload = (done: number, total: number) => onProgress('Loading the video tools', done, total);
+      detectors.push(...(await openDetectors({ labels: null, scoreFrom: OBJECTS_FROM, signal, workers: 1, onProgress: onDownload })));
     }
     if (options.text) ocr = await OcrEngine.load(signal);
 

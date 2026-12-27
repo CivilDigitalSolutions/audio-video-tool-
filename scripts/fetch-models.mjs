@@ -1,4 +1,4 @@
-// Downloads the Whisper files into public/models (git-ignored) so that this site hosts them.
+// Downloads the model files into public/models (git-ignored) so that this site hosts them.
 // Only the build contacts Hugging Face. Every file must match its recorded SHA-256.
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
@@ -54,4 +54,4 @@ for (const model of models) {
     fetched++;
   }
 }
-console.log(`Whisper files checked, ${fetched} downloaded`);
+console.log(`Model files checked, ${fetched} downloaded`);

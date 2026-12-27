@@ -1,4 +1,4 @@
-// The Whisper files this site hosts, from fixed commits, with the size and SHA-256 of each one.
+// The Whisper and object detector files this site hosts, from fixed commits, with the size and SHA-256 of each one.
 // src/lib/models.ts repeats the commits. A unit test checks that the two agree.
 const TOKENIZER = [2480466, '27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566'];
 const PREPROCESSOR = [339, 'a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d'];
@@ -44,6 +44,13 @@ export const models = [
       'onnx/encoder_model_q4.onnx': [66182104, '9f088ad0fe15ba2cf094c9fb22ac7fe1111fc9ef317c1e4d1f6a3bca38a931ba'],
       'onnx/decoder_model_merged_q4.onnx': [233149327, '795c61b344576719c2b249cc9911c78b4cc552c8c6a5407be21a3380a0791b13'],
       'onnx/decoder_model_merged_quantized.onnx': [156750845, 'ec07c3cbb64172c39791e26ee870a65ac22b458c36722bfe2776b3dbf741e0c9'],
+    },
+  },
+  {
+    repo: 'onnx-community/rfdetr_nano-ONNX',
+    revision: 'eae21cee0687a91bcf9fa071605c48d7705d2d91',
+    files: {
+      'onnx/model_quantized.onnx': [28826010, '2981aa0a57781c0f1a5be171c3fded504c38fe8611326bc5e3d0f8a2e9a57085'],
     },
   },
 ];

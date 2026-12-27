@@ -16,7 +16,7 @@ interface Props {
 
 const DETECTORS = [
   { key: 'faces', label: 'Faces', hint: 'Shows where faces are. It does not recognise who they are. 11 MB, first time only.' },
-  { key: 'objects', label: 'Common objects', hint: 'Such as people, cars, chairs and laptops. 19 MB, first time only.' },
+  { key: 'objects', label: 'Common objects', hint: 'Such as people, cars, chairs and laptops. 42 MB, first time only.' },
   { key: 'text', label: 'On-screen text', hint: 'Reads English text. This is the slowest check. 7 MB, first time only.' },
 ] as const;
 

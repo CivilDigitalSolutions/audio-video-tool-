@@ -71,11 +71,13 @@ export async function* sampleFrames(
 }
 
 /** A small greyscale copy of a frame, for telling whether the picture has changed. */
-export function thumbprint(canvas: HTMLCanvasElement | OffscreenCanvas, width = 64, height = 36): Uint8Array {
+export function thumbprint(canvas: HTMLCanvasElement | OffscreenCanvas, width = 64, height = 36, average = false): Uint8Array {
   const small = document.createElement('canvas');
   small.width = width;
   small.height = height;
   const context = small.getContext('2d', { willReadFrequently: true })!;
+  // Averaging each area evens out camera noise. Without it, only a few of its pixels are used.
+  if (average) context.imageSmoothingQuality = 'high';
   context.drawImage(canvas, 0, 0, small.width, small.height);
   return toGrey(context.getImageData(0, 0, small.width, small.height).data);
 }

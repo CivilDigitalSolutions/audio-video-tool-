@@ -203,7 +203,7 @@ function LookFor({ chosen, disabled, onChange }: { chosen: string[]; disabled: b
   return (
     <details className="look-for">
       <summary>Look for: {objectNames(chosen) || 'nothing chosen'}</summary>
-      <p className="muted">Objects are harder to find than people. Small ones are often missed, and dark coats can be taken for bags.</p>
+      <p className="muted">Objects are harder to find than people, so many are missed, above all small ones, and some are named wrongly. Choosing any object makes the scan slower and needs a 42 MB download the first time.</p>
       <div className="look-groups">
         {OBJECT_GROUPS.map(({ name, items }) => (
           <fieldset key={name} disabled={disabled}>

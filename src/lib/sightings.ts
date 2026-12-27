@@ -1,5 +1,5 @@
 import { clock } from './format';
-import { overlap, withoutRepeats } from './motion';
+import { expand, overlap, withoutRepeats } from './motion';
 import { PERSON, objectName } from './objects';
 import type { Box, CctvFile, Sighting } from './types';
 
@@ -10,12 +10,25 @@ export const LONGEST = 300;
 const SETTLED = 60;
 /** The whole picture is checked every minute, so something missed twice in a row has probably gone. */
 const FORGET = 150;
+/** Someone who has not moved is assumed to be there still for this many seconds, then looked for again. */
+const ASSUMED = 10;
+/** A person scoring at least this is listed at once. Anything less must be found twice, as bollards and bins can score 0.45. */
+const CLEARLY_A_PERSON = 0.6;
 
 export interface Found {
   /** The detector's own name for it, such as "person". */
   label: string;
   score: number;
   box: Box;
+}
+
+interface Present extends Found {
+  /** False for a person who might be a mistake. */
+  sure: boolean;
+  /** When it was last found, rather than assumed to be there still. */
+  at: number;
+  /** True for an object where something has moved since, so it may have moved too. */
+  unsettled: boolean;
 }
 
 /**
@@ -30,7 +43,8 @@ export class SightingTracker {
 
   constructor(fileId: string, interval: number, label = PERSON) {
     this.fileId = fileId;
-    this.gap = Math.max(5, interval * 2.5);
+    // Objects are looked at less often than people.
+    this.gap = Math.max(label === PERSON ? 5 : 10, interval * 2.5);
     this.label = label;
   }
 
@@ -87,35 +101,62 @@ export class Lookout {
   private readonly looks = new Map<string, { id: string; count: number }>();
   private spots: Spot[] = [];
   /** What was in view at the last picture checked. */
-  private present: Found[] = [];
+  private present: Present[] = [];
 
-  /** An object is listed once it has been found in `needed` pictures. People are listed at once. */
+  /** An object is listed once it has been found in `needed` pictures. People who are clear are listed at once. */
   constructor(fileId: string, interval: number, needed = 1) {
     this.fileId = fileId;
     this.interval = interval;
     this.needed = needed;
   }
 
-  /** Where objects were at the last picture, to look at closely when everything is checked again. */
-  get objects(): Box[] {
-    return this.present.filter((p) => p.label !== PERSON).map((p) => p.box);
+  /** Where people were at the last picture, to check whether they are still there. */
+  get people(): Box[] {
+    return this.present.filter((p) => p.label === PERSON).map((p) => p.box);
+  }
+
+  /** Whether an object already listed explains most of an area. */
+  explains(area: Box): boolean {
+    return this.present.some((p) => p.label !== PERSON && overlap(p.box, area) > 0.5 * area.width * area.height);
+  }
+
+  /** Objects where something has moved since they were last looked at. */
+  get unsettled(): Box[] {
+    return this.present.filter((p) => p.unsettled).map((p) => p.box);
+  }
+
+  /** Where objects were until something passed in front of them, to check whether they are still there. */
+  lost(time: number): Box[] {
+    return this.spots.filter((s) => s.looks > 1 && s.last < time && time - s.last <= FORGET).map((s) => s.box);
   }
 
   /** Where to look again in the next picture, because an object there has not been confirmed. */
   doubts: Box[] = [];
+  /** The same, for people, and for anyone not actually seen for a while. */
+  doubtfulPeople(time: number): Box[] {
+    return this.present.filter((p) => !p.sure || (p.label === PERSON && time - p.at >= ASSUMED)).map((p) => p.box);
+  }
 
   /**
    * Adds what was found in a picture and returns the sightings that changed. `moved` is where the picture
    * changed, or null if all of it was checked. Anything seen elsewhere in the last picture is still there.
+   * Movement is not always checked for objects at once, so `checked` is where it was. Others are kept until then.
    */
-  add(time: number, found: Found[], moved: Box[] | null, draw: Draw): Sighting[] {
-    const kept = moved ? this.present.filter((p) => p.label !== PERSON && !moved.some((m) => overlap(m, p.box) > 0)) : [];
-    this.present = withoutRepeats([...found, ...kept]);
+  add(time: number, found: Found[], moved: Box[] | null, draw: Draw, checked = moved): Sighting[] {
+    const within = (areas: Box[], { box }: Found) => areas.some((area) => overlap(area, box) > 0);
+    const kept = this.present
+      .filter((p) => moved && checked && !within(p.label === PERSON ? moved : checked, p))
+      .map((p) => ({ ...p, unsettled: p.label !== PERSON && (p.unsettled || within(moved!, p)) }));
+    const before = this.present.filter((p) => p.label === PERSON).map((p) => expand(p.box, 1, 0));
+    const sure = ({ label, score, box }: Found) =>
+      label !== PERSON || this.needed === 1 || score >= CLEARLY_A_PERSON || before.some((b) => overlap(b, box) > 0);
+    this.present = withoutRepeats([...found.map((f) => ({ ...f, sure: sure(f), at: time, unsettled: false })), ...kept]);
+    const seen = new Set<Found>(this.present.filter((p) => !kept.includes(p)));
     const changed: Sighting[] = [];
     const moving = this.present.filter((item) => {
       if (item.label === PERSON) return true;
       const spot = this.spotFor(item, time);
-      if (found.includes(item)) spot.looks++;
+      if (seen.has(item)) spot.looks++;
       if (!spot.sighting && spot.looks >= this.needed && time - spot.first >= SETTLED) {
         spot.sighting = {
           id: `${this.fileId}-${item.label}-${spot.first.toFixed(2)}-${spot.box.x.toFixed(3)}-${spot.box.y.toFixed(3)}`,
@@ -133,24 +174,27 @@ export class Lookout {
       const items = moving.filter((m) => m.label === label);
       let group = this.groups.get(label);
       if (!group) this.groups.set(label, (group = new SightingTracker(this.fileId, this.interval, label)));
-      if (group.add(time, items)) group.current = { ...group.current!, picture: draw(items) };
+      // One that has moved on is not counted a second time where it used to be.
+      const settled = items.filter((i) => !i.unsettled);
+      const shown = settled.length > 0 ? settled : items;
+      if (group.add(time, shown)) group.current = { ...group.current!, picture: draw(shown) };
       const id = group.current!.id;
       const before = this.looks.get(label);
-      const count = (before?.id === id ? before.count : 0) + (items.some((i) => found.includes(i)) ? 1 : 0);
+      const count = (before?.id === id ? before.count : 0) + (items.some((i) => seen.has(i) && i.sure) ? 1 : 0);
       this.looks.set(label, { id, count });
-      if (label === PERSON || count >= this.needed) changed.push(group.current!);
-      else this.doubts.push(...items.map((i) => i.box));
+      if (count >= (label === PERSON ? 1 : this.needed)) changed.push(group.current!);
+      else if (label !== PERSON) this.doubts.push(...items.map((i) => i.box));
     }
     return changed;
   }
 
   /** Nothing has changed since the last picture. */
   still(time: number, draw: Draw): Sighting[] {
-    if (this.present.some((p) => p.label !== PERSON)) return this.add(time, this.present.filter((p) => p.label === PERSON), [], draw);
+    if (this.present.some((p) => p.label !== PERSON)) return this.add(time, [], [], draw);
     if (this.present.length === 0) return [];
     const group = this.groups.get(PERSON)!;
     group.still(time);
-    return [group.current!];
+    return this.looks.get(PERSON)!.count > 0 ? [group.current!] : [];
   }
 
   private spotFor({ label, box }: Found, time: number): Spot {

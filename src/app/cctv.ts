@@ -1,6 +1,7 @@
 import { UserError, isAbort } from '../lib/errors';
 import { clock, fileSize } from '../lib/format';
 import { DECISION_LABELS, NO_FILTER, applyFilter, describeArea } from '../lib/review';
+import { DETECTOR } from '../lib/models';
 import { PERSON, objectName, objectNames, soughtAfter } from '../lib/objects';
 import { sightingTimes } from '../lib/sightings';
 import type { Box, CctvFile, CctvResult, CctvSettings, Decision, LogEntry, ReviewFilter, Sighting } from '../lib/types';
@@ -23,7 +24,9 @@ export interface CctvState {
 type RunJob = (stage: string, failed: string, work: (signal: AbortSignal) => Promise<void>) => Promise<void>;
 type Progress = (stage: string, done: number, total: number, options?: { secondsLeft?: number; bytes?: boolean }) => void;
 
-const DETECTOR = 'EfficientDet-Lite2 (int8)';
+/** People are found by the first and objects by the second. */
+const detectors = (lookFor: string[]) =>
+  [...(lookFor.includes(PERSON) ? ['EfficientDet-Lite2 (int8)'] : []), ...(lookFor.some((l) => l !== PERSON) ? [DETECTOR.name] : [])].join(' and ');
 
 /** Seconds of footage kept before and after a sighting. */
 const CLIP_MARGIN = 5;
@@ -231,7 +234,7 @@ export class CctvController {
       this.progress('Loading the detector', 0, 0);
       const [{ Finder, scanFootage }, { openFootage }] = await Promise.all([import('../engines/cctv'), import('../engines/footage')]);
       const awake = await stayAwake();
-      const finder = await Finder.load(settings, signal).catch((error: unknown) => {
+      const finder = await Finder.load(settings, signal, (done, of) => this.progress('Downloading the detector', done, of, { bytes: true })).catch((error: unknown) => {
         awake();
         throw error;
       });
@@ -247,7 +250,7 @@ export class CctvController {
           let footage: Awaited<ReturnType<typeof openFootage>> | null = null;
           try {
             footage = await openFootage(this.files.get(file.id)!);
-            this.setFile(file.id, { scannedWith: `${__APP_NAME__} ${__APP_VERSION__}, ${DETECTOR}` });
+            this.setFile(file.id, { scannedWith: `${__APP_NAME__} ${__APP_VERSION__}, ${detectors(settings.lookFor)}` });
             await scanFootage(footage, file.id, file.scannedTo, file.area, settings, finder, {
               signal,
               onTime: (time) => {

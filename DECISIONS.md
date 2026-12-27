@@ -37,7 +37,7 @@ Choices made while building Civil Transcribe, with the reason for each.
 - **Language detection is written here**, because Transformers.js falls back to English instead. It reads the model's first prediction for the longest of the first five chunks. One language is used for the whole file.
 - **The Whisper files are hosted on this site**, at the owner's request, so users' browsers contact nobody else. This replaces the original brief, which had them downloaded from Hugging Face.
   - The build downloads fixed versions and stops if any file does not match the SHA-256 in `scripts/models.mjs`. The hashes were checked against the ones Hugging Face publishes.
-  - All 24 files are included, about 800 MB, because browsers with and without WebGPU need different versions. The whole site is 881 MB and GitHub Pages allows 1 GB, so there is no room for another model.
+  - All 24 files are included, about 800 MB, because browsers with and without WebGPU need different versions. The whole site is 910 MB and GitHub Pages allows 1 GB, so there is no room for another model.
   - GitHub Actions keeps a copy between builds, so most deployments do not need Hugging Face at all.
   - The security policy now allows connections to this site only, so a mistake in the code or a library cannot bring Hugging Face back.
 - **Music.** A region must contain at least one moment that scores 0.85 or more on Medium sensitivity. Of five openly licensed music clips measured, this rejects two that the threshold alone lets through. The others still have passages that score as speech, so music can be transcribed as invented words. A low speech confidence is a useful sign of it.
@@ -98,9 +98,14 @@ Added after the original brief, at the owner's request. It finds when people are
 - **On-screen clocks are learned and ignored**, because they would otherwise force a check every second.
 - **A sighting is a stretch with anyone in view.** Gaps of up to 5 seconds are joined, and stretches over 5 minutes are split. Following individuals would imply more certainty than the tool has.
 - **Matching a person from a photo was asked for and turned down**, including for police use. Reviewers get faster ways to look for themselves instead.
-- **Objects are found by type, never from a picture.** The list is the 80 types the detector already knows, so nothing new is downloaded.
+- **Objects are found by type, never from a picture.** The list is the 80 types the detectors were trained on.
 - **Each type has its own sightings**, so a parked car cannot hide a person arriving. An object that has not moved for a minute is listed on its own for as long as it stays.
-- **Objects get extra square close-ups.** The detector squashes pictures into a square, so the wide close-ups used for people distort objects.
+- **Two detectors.** EfficientDet-Lite2 looks for people, as it is fast. RF-DETR nano looks for objects. It takes about a second a look, but at the same rate of false alarms it recognised 39 of 45 clear photos of objects where EfficientDet recognised 23. Larger models did little better and there is no room to host them.
+- **All close-ups are square.** Both detectors squash pictures into a square. With wide close-ups, 18 of 40 people 40 pixels tall were found, and with square ones 39.
+- **Movement is judged against the camera's own noise.** A fixed limit missed most people in the dark. The limit now falls on a clean picture and rises on a noisy one.
+- **A person scoring under 60% must be found in two pictures at normal sensitivity**, as bollards can score 45%.
+- **Movement not yet looked at for objects waits its turn**, and an object is only dropped once its place has been looked at again. Without this, objects vanished when someone walked past.
+- **Pieces of things cut off by the edge of a close-up are ignored** when looking for objects. The corner of a van was taken for a car.
 - **An object must be found in two pictures at normal sensitivity.** One find is often a mistake. After the first, the next picture is checked closely at the same place.
 - **A chosen area is applied while scanning**, not afterwards, so the picture kept is of someone in that area. It also skips movement elsewhere.
 - **Decisions never delete a sighting.** Earlier versions had a Remove button. Now a false alarm is marked "False alarm" and stays in the record.
@@ -116,19 +121,30 @@ Tested with real pedestrian footage (OpenCV's `vtest.avi`, not included here) pl
 | Test | People present | Found | False alarms |
 | --- | --- | --- | --- |
 | 1 hour, 720p, VP8, running clock | 6 times, 3 to 60 seconds | 6 | 0 |
-| 10 minutes, 1080p, darkened, noisy, people about 80 pixels tall | 4 times, 4 to 30 seconds | 4 | 0 |
+| 10 minutes, 1080p, darkened, noisy, people about 45 pixels tall | 4 times, 4 to 30 seconds | 4 | 0 |
 
-Objects were tested with 50 objects of 10 types, cut from COCO validation photos the detector was not trained on and pasted onto the empty scene. In the original photos the detector finds 34 of them.
+Then with 40 people cut from COCO validation photos, shown one at a time for 5 seconds on an empty scene:
 
-| Longest side | Found with people's close-ups | With square close-ups | With the second look too |
-| --- | --- | --- | --- |
-| 160 pixels | 15 | 21 | 23 |
-| 80 pixels | 12 | 17 | 20 |
-| 40 pixels | 8 | 10 | 11 |
+| Height and light | Version 1.2.0 | Version 1.3.0 |
+| --- | --- | --- |
+| 40 pixels, daylight | 25 | 40 |
+| 28 pixels, daylight | 18 | 38 |
+| 40 pixels, dark and noisy | 12 | 24 |
 
-The 5 cars count as found at every size, because cars are parked in the scene. At the larger sizes it did well on dogs and bicycles, and badly on knives, handbags and backpacks. In the one-hour recording, looking for 7 types besides cars listed 25 sightings without the second look, of which about 3 were real. With it there were 9, and the same 3 were real. Most of the rest were dark coats taken for backpacks. None were listed while the scene was empty.
+Neither version listed anyone while the scene was empty, but a sighting can run up to 10 seconds past the moment someone leaves.
 
-The hour took 3 minutes 26 seconds on a 4-core machine without a graphics chip. Busy footage takes longer, because every picture is checked. Short H.264 clips in MP4, MKV and TS gave matching results in Electron, because the test browser has no H.264. H.265 could not be tested.
+Objects were tested with 45 objects of 9 types from the same photos. These were not used while tuning. All 80 types were looked for at once.
+
+| Longest side | Version 1.2.0 | Version 1.3.0 |
+| --- | --- | --- |
+| 160 pixels | 22 | 27 |
+| 80 pixels | 16 | 19 |
+| 40 pixels | 3 | 12 |
+| Entries of another type, all sizes | 59 | 74 |
+
+It did well on bananas, dogs, bicycles, bottles and umbrellas, and badly on knives, handbags and backpacks. In the one-hour recording, looking for 7 types, version 1.2.0 listed 9 sightings of which about 3 were real. Version 1.3.0 listed 4: a real backpack twice, and two small things carried in the hand that may be bags.
+
+On a 4-core machine without a graphics chip, the hour took about 4 and a half minutes for people and 7 minutes for people and 7 types of object. Clips made to be busy throughout took about twice as long as before with all 80 types. Short H.264 clips in MP4, MKV and TS gave matching results in Electron, because the test browser has no H.264. H.265 could not be tested.
 
 This is a small test in one location. Other cameras, night vision, animals, vehicles and weather have not been tested.
 
