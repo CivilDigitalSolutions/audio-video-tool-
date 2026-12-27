@@ -49,7 +49,7 @@ test('finds when people appear across files, then plays, exports, saves and reop
   await expect(files.filter({ hasText: 'video-speech.webm' })).toContainText(sha256);
 
   await page.getByLabel('Reviewer’s name').fill('Test Reviewer');
-  await sightings.first().getByRole('button', { name: 'Not a person' }).click();
+  await sightings.first().getByRole('button', { name: 'False alarm' }).click();
   await sightings.last().getByRole('button', { name: 'Relevant', exact: true }).click();
   await sightings.last().getByLabel('Note').fill('By the <b>door</b>');
   await sightings.last().getByLabel('Note').press('Enter');
@@ -60,12 +60,12 @@ test('finds when people appear across files, then plays, exports, saves and reop
   await expect(page.getByTestId('shown-count')).toContainText('Showing 1 of 2. 2 reviewed.');
 
   const csv = (await download(page, 'CSV')).toString();
-  expect(csv).toMatch(/Sighting,video-speech\.webm,0:00.*Relevant,By the <b>door<\/b>,Test Reviewer/);
+  expect(csv).toMatch(/Sighting,video-speech\.webm,People,No,0:00.*Relevant,By the <b>door<\/b>,Test Reviewer/);
   expect(csv).not.toContain('Sighting,video-no-audio.webm');
   expect(csv).toContain('1 of 2. Filtered by: marked relevant');
   expect(csv).toContain(sha256);
   await page.getByText(/^Review log/).click();
-  await expect(page.getByRole('list', { name: 'Review log' })).toContainText('Not a person');
+  await expect(page.getByRole('list', { name: 'Review log' })).toContainText('False alarm');
   const pdf = await download(page, 'PDF report');
   expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
   expect(pdf.includes('/DCTDecode')).toBe(true);
@@ -132,6 +132,30 @@ test('lists only people in the chosen area', async ({ page }) => {
   await expect(page.getByTestId('sighting-count')).toContainText('found.', { timeout: 60_000 });
   await expect(page.getByRole('list', { name: 'Sightings' }).getByRole('listitem')).toHaveCount(1);
   await expect(page.getByRole('list', { name: 'Sightings' })).toContainText('video-no-audio.webm');
+});
+
+test('finds the chosen objects, and lists one that stays put on its own', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('./');
+  await addFiles(page, 'objects.webm');
+  await page.getByText('Look for: People').click();
+  await page.getByRole('checkbox', { name: 'People' }).uncheck();
+  await expect(page.getByRole('button', { name: 'Find objects' })).toBeDisabled();
+  await page.getByRole('checkbox', { name: 'Cat', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Cup' }).check();
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
+  expect(violations.map((v) => v.id)).toEqual([]);
+  await page.getByRole('button', { name: 'Find objects' }).click();
+  await expect(page.getByTestId('sighting-count')).toContainText('found.', { timeout: 60_000 });
+  const sightings = page.getByRole('list', { name: 'Sightings' }).getByRole('listitem');
+  await expect(sightings.filter({ hasText: 'Cat, stayed in one place' })).toHaveCount(1);
+  await expect(sightings.filter({ hasText: 'Cat, stayed in one place' }).locator('.time')).toHaveText(/^0:0[4-5] to 1:1\d$/);
+  await expect(sightings.filter({ hasText: 'Cup' }).locator('.time')).toHaveText(/^0:2\d to 0:2[5-7]$/);
+  await page.getByRole('combobox', { name: 'Type' }).selectOption('Cup');
+  await expect(sightings).toHaveCount(1);
+  const csv = (await download(page, 'CSV')).toString();
+  expect(csv).toContain('Looked for: Cat, Cup');
+  expect(csv).toMatch(/Sighting,objects\.webm,Cup,No,0:2/);
 });
 
 test('a cancelled scan keeps its place, and closing asks first', async ({ page }) => {

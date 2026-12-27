@@ -1,21 +1,22 @@
+import { PERSON, objectName } from './objects';
 import type { Box, CctvFile, CctvResult, Decision, ReviewFilter, Sighting } from './types';
 
 export const DECISION_LABELS: Record<Decision, string> = {
   relevant: 'Relevant',
   again: 'Check again',
   no: 'Not relevant',
-  mistake: 'Not a person',
+  mistake: 'False alarm',
 };
 export const DECISIONS = Object.keys(DECISION_LABELS) as Decision[];
 
-export const NO_FILTER: ReviewFilter = { from: '', to: '', decision: 'all' };
+export const NO_FILTER: ReviewFilter = { from: '', to: '', decision: 'all', label: 'all' };
 
-/** True when enough of a person is inside the area, or they fill much of a small one. */
-export function inArea(person: Box, area: Box): boolean {
-  const width = Math.min(person.x + person.width, area.x + area.width) - Math.max(person.x, area.x);
-  const height = Math.min(person.y + person.height, area.y + area.height) - Math.max(person.y, area.y);
+/** True when enough of something is inside the area, or it fills much of a small one. */
+export function inArea(item: Box, area: Box): boolean {
+  const width = Math.min(item.x + item.width, area.x + area.width) - Math.max(item.x, area.x);
+  const height = Math.min(item.y + item.height, area.y + area.height) - Math.max(item.y, area.y);
   if (width <= 0 || height <= 0) return false;
-  return width * height >= 0.25 * Math.min(person.width * person.height, area.width * area.height);
+  return width * height >= 0.25 * Math.min(item.width * item.height, area.width * area.height);
 }
 
 const DAY = 86_400;
@@ -36,10 +37,11 @@ export function inHours(sighting: Sighting, file: Pick<CctvFile, 'startedAt'> | 
 }
 
 /** The sightings that match the filter, and how many were left out only because their time of day is not known. */
-export function applyFilter(sightings: Sighting[], files: CctvFile[], { from, to, decision }: ReviewFilter) {
+export function applyFilter(sightings: Sighting[], files: CctvFile[], { from, to, decision, label }: ReviewFilter) {
   const byId = new Map(files.map((f) => [f.id, f]));
   let unknownTime = 0;
   const shown = sightings.filter((s) => {
+    if (label !== 'all' && s.label !== label) return false;
     const decided = s.review?.decision ?? null;
     if (decision === 'open' ? decided !== null : decision !== 'all' && decided !== decision) return false;
     if (!from && !to) return true;
@@ -50,8 +52,9 @@ export function applyFilter(sightings: Sighting[], files: CctvFile[], { from, to
   return { shown, unknownTime };
 }
 
-export function describeFilter({ from, to, decision }: ReviewFilter): string {
+export function describeFilter({ from, to, decision, label }: ReviewFilter): string {
   const parts = [
+    ...(label === 'all' ? [] : [objectName(label)]),
     ...(from || to ? [`recorder time ${from || '00:00'} to ${to || '24:00'}`] : []),
     ...(decision === 'open' ? ['not reviewed'] : decision === 'all' ? [] : [`marked ${DECISION_LABELS[decision].toLowerCase()}`]),
   ];
@@ -68,8 +71,10 @@ export function describeArea(area: Box | null): string {
 export function upgrade(saved: CctvResult): CctvResult {
   return {
     ...saved,
-    settings: { ...saved.settings, fingerprints: saved.settings.fingerprints ?? false },
+    settings: { ...saved.settings, lookFor: saved.settings.lookFor ?? [PERSON], fingerprints: saved.settings.fingerprints ?? false },
     files: saved.files.map((f) => ({ ...f, area: f.area ?? null, modified: f.modified ?? '', sha256: f.sha256 ?? null, scannedWith: f.scannedWith ?? '' })),
+    // Earlier versions looked only for people, and called the count "people".
+    sightings: saved.sightings.map((s) => ({ ...s, label: s.label ?? PERSON, stayed: s.stayed ?? false, count: s.count ?? (s as { people?: number }).people ?? 1 })),
     log: saved.log ?? [],
     reviewer: saved.reviewer ?? '',
   };

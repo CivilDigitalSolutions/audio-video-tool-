@@ -60,7 +60,7 @@ export function AreaPicker({ file, several, controller, onClose }: Props) {
         onClose();
       }}
     >
-      <p>Drag over a door, gate or till. Only people in that area will be listed.</p>
+      <p>Drag over a door, gate or till. Only what is in that area will be listed.</p>
       {picture ? (
         <div
           className="area-picture"

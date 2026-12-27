@@ -244,7 +244,7 @@ function CctvHeader({ state, onClose }: { state: AppState; onClose: () => void }
   return (
     <div className="file">
       <h1>CCTV scan</h1>
-      <p className="muted">Find when people appear in long recordings</p>
+      <p className="muted">Find when people or objects appear in long recordings</p>
       <button type="button" disabled={!!state.job} onClick={() => (unsaved ? setAsking(true) : onClose())}>
         Close
       </button>

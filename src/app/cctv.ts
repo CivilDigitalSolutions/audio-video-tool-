@@ -1,6 +1,7 @@
 import { UserError, isAbort } from '../lib/errors';
 import { clock, fileSize } from '../lib/format';
 import { DECISION_LABELS, NO_FILTER, applyFilter, describeArea } from '../lib/review';
+import { PERSON, objectName, objectNames, soughtAfter } from '../lib/objects';
 import { sightingTimes } from '../lib/sightings';
 import type { Box, CctvFile, CctvResult, CctvSettings, Decision, LogEntry, ReviewFilter, Sighting } from '../lib/types';
 import type { Store } from './store';
@@ -89,7 +90,7 @@ export class CctvController {
       const { openFootage } = await import('../engines/footage');
       if (!this.get()) {
         this.store.set({
-          cctv: { settings: { interval: 1, sensitivity: 'normal', fingerprints: true }, files: [], sightings: [], scannedAt: null, urls: {}, log: [], reviewer: '', filter: NO_FILTER },
+          cctv: { settings: { lookFor: [PERSON], interval: 1, sensitivity: 'normal', fingerprints: true }, files: [], sightings: [], scannedAt: null, urls: {}, log: [], reviewer: '', filter: NO_FILTER },
         });
       }
       const inOrder = [...chosen].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
@@ -149,7 +150,7 @@ export class CctvController {
 
   setFilter = (filter: ReviewFilter) => this.set({ filter });
 
-  /** Lists only people inside `area`, in one file or in all that have not been started. */
+  /** Lists only things inside `area`, in one file or in all that have not been started. */
   setArea = (id: string, area: Box | null, everyFile: boolean) => {
     const files = this.get()?.files ?? [];
     const applies = (f: CctvFile) => f.scannedTo === 0 && !f.problem && (everyFile || f.id === id);
@@ -179,7 +180,7 @@ export class CctvController {
     const review = { decision: before?.decision ?? null, note: before?.note ?? '', ...change, who: cctv.reviewer.trim(), at: new Date().toISOString() };
     if (review.decision === (before?.decision ?? null) && review.note === (before?.note ?? '')) return;
     this.set({ sightings: cctv.sightings.map((s) => (s.id === id ? { ...s, review } : s)) });
-    const where = `${this.name(sighting.fileId)}, ${sightingTimes(sighting)}`;
+    const where = `${this.name(sighting.fileId)}, ${objectName(sighting.label)}, ${sightingTimes(sighting)}`;
     if (change.decision !== undefined) this.record('Decision', `${where}: ${change.decision ? DECISION_LABELS[change.decision] : 'decision removed'}`);
     if (change.note !== undefined) this.record('Note', `${where}: ${change.note || 'note removed'}`);
   };
@@ -212,11 +213,11 @@ export class CctvController {
 
   /** Scans every file that is not finished, carrying on from where each one stopped. */
   scan = () =>
-    this.job('Loading the person finder', 'The scan stopped unexpectedly. Everything found so far has been kept.', async (signal) => {
+    this.job('Loading the detector', 'The scan stopped unexpectedly. Everything found so far has been kept.', async (signal) => {
       const waiting = this.get()?.files.filter((f) => !f.finished && !f.problem && this.files.has(f.id)) ?? [];
-      if (waiting.length === 0) return;
       const { settings } = this.get()!;
-      this.record('Scan started', `${waiting.length} files, a picture every ${settings.interval} s, ${settings.sensitivity} sensitivity`);
+      if (waiting.length === 0 || settings.lookFor.length === 0) return;
+      this.record('Scan started', `${waiting.length} files, looking for ${objectNames(settings.lookFor)}, a picture every ${settings.interval} s, ${settings.sensitivity} sensitivity`);
       if (settings.fingerprints) {
         const { fingerprint } = await import('../engines/fingerprint');
         // Made before the scan, so the record shows exactly what was scanned.
@@ -227,19 +228,20 @@ export class CctvController {
           this.record('Fingerprint made', `${name}: SHA-256 ${sha256}`);
         }
       }
-      this.progress('Loading the person finder', 0, 0);
-      const [{ PersonFinder, scanFootage }, { openFootage }] = await Promise.all([import('../engines/cctv'), import('../engines/footage')]);
+      this.progress('Loading the detector', 0, 0);
+      const [{ Finder, scanFootage }, { openFootage }] = await Promise.all([import('../engines/cctv'), import('../engines/footage')]);
       const awake = await stayAwake();
-      const finder = await PersonFinder.load(settings, signal).catch((error: unknown) => {
+      const finder = await Finder.load(settings, signal).catch((error: unknown) => {
         awake();
         throw error;
       });
+      const looking = `Looking for ${soughtAfter(settings.lookFor)}`;
       const total = waiting.reduce((sum, f) => sum + f.duration - f.scannedTo, 0);
       const began = performance.now();
       let before = 0;
       try {
         for (const [index, file] of waiting.entries()) {
-          const stage = waiting.length === 1 ? 'Looking for people' : `Looking for people, file ${index + 1} of ${waiting.length}`;
+          const stage = waiting.length === 1 ? looking : `${looking}, file ${index + 1} of ${waiting.length}`;
           let reached = file.scannedTo;
           let shown = 0;
           let footage: Awaited<ReturnType<typeof openFootage>> | null = null;

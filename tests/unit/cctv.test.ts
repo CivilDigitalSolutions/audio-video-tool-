@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import { CCTV_NOTICE, cctvCsv, cctvJson, fileState } from '../../src/lib/export/cctv';
 import { roughTime } from '../../src/lib/format';
-import { GRID, MotionFinder, closeUps, expand, withoutRepeats } from '../../src/lib/motion';
-import { NO_FILTER, applyFilter, inArea, inHours, upgrade } from '../../src/lib/review';
-import { LONGEST, SightingTracker, realTime, sightingTimes } from '../../src/lib/sightings';
-import type { CctvFile, CctvResult } from '../../src/lib/types';
+import { GRID, MotionFinder, closeUps, expand, squares, withoutRepeats } from '../../src/lib/motion';
+import { NO_FILTER, applyFilter, describeFilter, inArea, inHours, upgrade } from '../../src/lib/review';
+import { OBJECT_GROUPS, objectNames, soughtAfter } from '../../src/lib/objects';
+import { LONGEST, Lookout, SightingTracker, realTime, sightingTimes, whatSeen } from '../../src/lib/sightings';
+import type { Sighting, CctvFile, CctvResult } from '../../src/lib/types';
 
 const scene = (...blocks: { x: number; y: number; w: number; h: number; level?: number }[]) => {
   const grid = new Uint8Array(GRID.width * GRID.height).fill(100);
@@ -61,14 +62,25 @@ describe('movement', () => {
     expect(wide[0]!.x + wide[0]!.width).toBeGreaterThan(wide[1]!.x);
   });
 
+  test('square close-ups stay inside the picture and skip large areas', () => {
+    const frame = { width: 1280, height: 720 };
+    const [corner] = squares([{ x: 0.98, y: 0.98, width: 0.02, height: 0.02 }], frame);
+    expect(corner!.width * 1280).toBeCloseTo(224);
+    expect(corner!.height * 720).toBeCloseTo(224);
+    expect(corner!.x + corner!.width).toBeCloseTo(1);
+    expect(squares([{ x: 0, y: 0, width: 0.9, height: 0.9 }], frame)).toEqual([]);
+    expect(squares([box, { ...box, x: box.x + 0.005 }], frame)).toHaveLength(1);
+  });
+
   test('counts a person found twice only once', () => {
-    const found = [{ score: 0.5, box }, { score: 0.9, box: { ...box, x: 0.405 } }, { score: 0.6, box: { ...box, x: 0.6 } }];
+    const found = [{ label: 'person', score: 0.5, box }, { label: 'person', score: 0.9, box: { ...box, x: 0.405 } }, { label: 'person', score: 0.6, box: { ...box, x: 0.6 } }];
     expect(withoutRepeats(found).map((f) => f.score)).toEqual([0.9, 0.6]);
+    expect(withoutRepeats([found[0]!, { label: 'backpack', score: 0.4, box }])).toHaveLength(2);
   });
 });
 
 describe('sightings', () => {
-  const person = (score: number) => ({ score, box });
+  const person = (score: number) => ({ label: 'person', score, box });
 
   test('joins short gaps, splits long ones and keeps the clearest picture', () => {
     const tracker = new SightingTracker('a', 1);
@@ -76,19 +88,17 @@ describe('sightings', () => {
     expect(tracker.add(12, [person(0.8), person(0.4)])).toBe(true);
     expect(tracker.add(14, [person(0.6)])).toBe(false);
     expect(tracker.add(15, [])).toBe(false);
-    expect(tracker.current).toMatchObject({ start: 10, end: 14, people: 2, confidence: 0.8 });
+    expect(tracker.current).toMatchObject({ start: 10, end: 14, count: 2, confidence: 0.8 });
     tracker.add(20, [person(0.5)]);
-    expect(tracker.current).toMatchObject({ start: 20, end: 20, people: 1 });
+    expect(tracker.current).toMatchObject({ start: 20, end: 20, count: 1 });
   });
 
   test('someone standing still stays in view', () => {
     const tracker = new SightingTracker('a', 1);
     tracker.add(10, [person(0.5)]);
-    for (let t = 11; t <= 60; t++) tracker.still(t, true);
+    for (let t = 11; t <= 60; t++) tracker.still(t);
     tracker.add(61, [person(0.5)]);
     expect(tracker.current).toMatchObject({ start: 10, end: 61 });
-    tracker.still(62, false);
-    expect(tracker.current!.end).toBe(61);
   });
 
   test('splits very long sightings', () => {
@@ -104,14 +114,86 @@ describe('sightings', () => {
 
 const file: CctvFile = { id: 'a', name: '=cmd|gate.mp4', size: 1, duration: 7200, startedAt: '2026-03-28T23:30', scannedTo: 7200, finished: true, unreadable: 0, problem: null, area: { x: 0.1, y: 0.2, width: 0.3, height: 0.4 }, modified: '', sha256: 'abc123', scannedWith: 'App 1' };
 const result: CctvResult = {
-  settings: { interval: 1, sensitivity: 'normal', fingerprints: true },
+  settings: { lookFor: ['person', 'car'], interval: 1, sensitivity: 'normal', fingerprints: true },
   files: [file, { ...file, id: 'b', name: 'yard.mp4', finished: false, scannedTo: 60, unreadable: 10, startedAt: '' }],
-  sightings: [{ id: 'a-1', fileId: 'a', start: 3600, end: 3605.5, people: 2, confidence: 0.812, picture: 'data:image/jpeg;base64,AAAA', review: { decision: 'relevant', note: '=1+1', who: 'A Reviewer', at: '2026-03-30T10:05:00.000Z' } }],
+  sightings: [{ id: 'a-1', fileId: 'a', start: 3600, end: 3605.5, label: 'person', stayed: false, count: 2, confidence: 0.812, picture: 'data:image/jpeg;base64,AAAA', review: { decision: 'relevant', note: '=1+1', who: 'A Reviewer', at: '2026-03-30T10:05:00.000Z' } }],
   scannedAt: '2026-03-30T10:00:00.000Z',
   log: [{ at: '2026-03-30T10:05:00.000Z', who: '', action: 'Decision', detail: '=evil' }],
   reviewer: '',
 };
 const report = { result, filter: { ...NO_FILTER, from: '18:00' }, total: 5 };
+
+describe('looking for objects', () => {
+  const thing = (label: string, x = 0.1) => ({ label, score: 0.7, box: { x, y: 0.4, width: 0.1, height: 0.2 } });
+  const draw = () => 'picture';
+  /** Runs a scan and returns the final sightings. */
+  const watch = (steps: (lookout: Lookout, time: number) => Sighting[], until: number) => {
+    const lookout = new Lookout('a', 1);
+    const all = new Map<string, Sighting>();
+    for (let t = 0; t <= until; t++) for (const s of steps(lookout, t)) all.set(s.id, s);
+    return [...all.values()].map(({ label, stayed, start, end, count }) => ({ label, stayed, start, end, count }));
+  };
+
+  test('an object left behind is listed once for as long as it stays', () => {
+    const seen = watch((lookout, t) => {
+      if (t === 10) return lookout.add(t, [thing('suitcase')], [thing('suitcase').box], draw);
+      if (t === 900) return lookout.add(t, [], [thing('suitcase').box], draw);
+      // Someone else moving elsewhere must not end it.
+      if (t % 7 === 0) return lookout.add(t, [thing('person', 0.7)], [thing('person', 0.7).box], draw);
+      return lookout.still(t, draw);
+    }, 1000).filter((s) => s.label === 'suitcase');
+    expect(seen).toContainEqual({ label: 'suitcase', stayed: true, start: 10, end: 899, count: 1 });
+    expect(seen).toHaveLength(2);
+  });
+
+  test('a parked car hides neither a person nor another car arriving', () => {
+    const seen = watch((lookout, t) => {
+      const parked = thing('car');
+      if (t >= 500 && t <= 505) return lookout.add(t, [parked, thing('car', 0.5 + (t - 500) * 0.06), thing('person', 0.3)], null, draw);
+      return lookout.add(t, [parked], null, draw);
+    }, 600);
+    expect(seen).toContainEqual({ label: 'car', stayed: true, start: 0, end: 600, count: 1 });
+    expect(seen).toContainEqual({ label: 'car', stayed: false, start: 500, end: 505, count: 1 });
+    expect(seen).toContainEqual({ label: 'person', stayed: false, start: 500, end: 505, count: 1 });
+  });
+
+  test('something missed for a moment has not left', () => {
+    const seen = watch((lookout, t) => lookout.add(t, t >= 200 && t < 300 ? [] : [thing('chair')], null, draw), 400);
+    expect(seen.filter((s) => s.stayed)).toEqual([{ label: 'chair', stayed: true, start: 0, end: 400, count: 1 }]);
+  });
+
+  test('an object seen in one picture only is not listed until it is confirmed', () => {
+    const lookout = new Lookout('a', 1, 2);
+    expect(lookout.add(0, [thing('backpack'), thing('person')], null, draw).map((s) => s.label)).toEqual(['person']);
+    expect(lookout.doubts).toEqual([thing('backpack').box]);
+    // Looked at again and not found, so it is forgotten.
+    expect(lookout.add(1, [], lookout.doubts, draw)).toEqual([]);
+    expect(lookout.doubts).toEqual([]);
+    lookout.add(20, [thing('backpack')], null, draw);
+    expect(lookout.add(21, [thing('backpack')], lookout.doubts, draw)).toMatchObject([{ label: 'backpack', start: 20, end: 21 }]);
+    expect(lookout.doubts).toEqual([]);
+    expect(lookout.still(22, draw)).toMatchObject([{ end: 22 }]);
+  });
+
+  test('a parked car is not looked at again because another car is in doubt', () => {
+    const lookout = new Lookout('a', 1, 2);
+    const [parked, passing] = [thing('car'), thing('car', 0.6)];
+    for (let t = 0; t <= 100; t++) lookout.add(t, [parked], null, draw);
+    lookout.add(101, [parked, passing], null, draw);
+    expect(lookout.doubts).toEqual([passing.box]);
+    lookout.add(102, [], lookout.doubts, draw);
+    expect(lookout.doubts).toEqual([]);
+  });
+
+  test('names all 80 types the detector knows, once each', () => {
+    const ids = OBJECT_GROUPS.flatMap((g) => g.items.map((i) => i.id));
+    expect(new Set(ids).size).toBe(80);
+    expect(ids).toHaveLength(80);
+    expect(objectNames(['banana', 'person'])).toBe('People, Banana');
+    expect(['person', 'banana', 'person,banana'].map((s) => soughtAfter(s.split(',')))).toEqual(['people', 'objects', 'people and objects']);
+    expect(whatSeen({ ...result.sightings[0]!, label: 'car', count: 3 })).toBe('Car, up to 3 at once');
+  });
+});
 
 describe('areas and filters', () => {
   const at = (start: number, end = start) => ({ ...result.sightings[0]!, start, end });
@@ -142,12 +224,22 @@ describe('areas and filters', () => {
     expect(applyFilter(sightings, files, { ...NO_FILTER, decision: 'open' }).shown).toEqual([]);
   });
 
+  test('filters by type', () => {
+    const sightings = [at(5), { ...at(9), label: 'car' }];
+    expect(applyFilter(sightings, [file], { ...NO_FILTER, label: 'car' }).shown).toEqual([sightings[1]]);
+    expect(describeFilter({ ...NO_FILTER, label: 'car' })).toBe('Car');
+  });
+
   test('opens scans saved before reviews existed', () => {
     const old = JSON.parse(JSON.stringify(result));
     delete old.log;
     delete old.files[0].area;
+    delete old.settings.lookFor;
+    old.sightings[0] = { ...old.sightings[0], people: 4, label: undefined, stayed: undefined, count: undefined };
     expect(upgrade(old)).toMatchObject({ log: [], reviewer: '' });
     expect(upgrade(old).files[0]!.area).toBeNull();
+    expect(upgrade(old).settings.lookFor).toEqual(['person']);
+    expect(upgrade(old).sightings[0]).toMatchObject({ label: 'person', stayed: false, count: 4 });
   });
 });
 
@@ -168,8 +260,8 @@ describe('recorder times and exports', () => {
 
   test('CSV and JSON carry the limits, disarm formulas and leave out pictures', () => {
     const csv = cctvCsv(report);
-    expect(csv).toContain("'=cmd|gate.mp4,1:00:00,1:00:05,3600,3605.5,\"29 Mar 2026, 00:30:00\",2,0.81");
-    expect(csv).toContain('does not prove that nobody was there');
+    expect(csv).toContain("'=cmd|gate.mp4,People,No,1:00:00,1:00:05,3600,3605.5,\"29 Mar 2026, 00:30:00\",2,0.81");
+    expect(csv).toContain('does not prove that nothing was there');
     expect(csv).not.toContain('base64');
     expect(csv).toContain("Relevant,'=1+1,A Reviewer");
     expect(csv).toContain('1 of 5. Filtered by: recorder time 18:00 to 24:00');
@@ -180,6 +272,6 @@ describe('recorder times and exports', () => {
     expect(json.notice).toContain(CCTV_NOTICE);
     expect(json.log).toHaveLength(1);
     expect(json.sightings[0]).not.toHaveProperty('picture');
-    expect(json.sightings[0].people).toBe(2);
+    expect(json.sightings[0].count).toBe(2);
   });
 });

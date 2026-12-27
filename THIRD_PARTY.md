@@ -49,4 +49,5 @@ These are in `tests/fixtures` and are not part of the app.
 | `speech-minute.mp3` | The clip above placed at 5, 26 and 47 seconds in one minute of silence |
 | `silence.wav` | Generated |
 | `music.ogg` | From "Jazz Trumpet Loops Pack in F 90 bpm" by Mihai Sorohan, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), through the librosa example data. Unchanged |
+| `objects.webm` | Made for this project from two scikit-image sample photographs released as CC0: "Chelsea" the cat, and a coffee cup |
 | `video-speech.webm`, `video-no-audio.webm`, `video-ac3.mp4` | Made for this project from the speech clip, a generated slide and NASA's public domain portrait of astronaut Eileen Collins |

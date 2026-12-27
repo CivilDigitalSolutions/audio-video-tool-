@@ -1,7 +1,7 @@
 {
   "name": "civil-transcribe",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "description": "On-device audio and video analysis. Media never leaves the browser.",
   "engines": {

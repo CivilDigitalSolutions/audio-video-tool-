@@ -17,7 +17,7 @@ export function Privacy() {
         <li>The app itself and any models you download, so that it works offline.</li>
         <li>
           Results, only when you press Save. The recording itself is never stored. Saved CCTV scans include small pictures of the
-          people found.
+          people and objects found.
         </li>
       </ul>
       <p>
@@ -36,7 +36,7 @@ export function Privacy() {
         measurements.
       </p>
       <p>
-        A CCTV scan finds when people are in view. It does not recognise them, follow them or tell you whether two sightings are
+        A CCTV scan finds when people, or types of object that you choose, are in view. It does not recognise people, follow them or tell you whether two sightings are
         the same person. If you scan footage of other people, you are responsible for having a lawful reason and for looking after
         the pictures and reports you export.
       </p>

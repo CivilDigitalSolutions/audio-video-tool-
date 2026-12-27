@@ -2,7 +2,8 @@ import type { Row } from 'write-excel-file/browser';
 import { showConfidence } from '../confidence';
 import { clock, fileSize, spokenDuration } from '../format';
 import { DECISION_LABELS, describeArea, describeFilter } from '../review';
-import { peopleSeen, realTime, sightingTimes } from '../sightings';
+import { objectName, objectNames } from '../objects';
+import { realTime, sightingTimes, whatSeen } from '../sightings';
 import type { CctvFile, CctvResult, LogEntry, ReviewFilter, Sighting } from '../types';
 import { csvFile } from './text';
 
@@ -16,7 +17,7 @@ export const CCTV_FORMATS = [
 export type CctvFormat = (typeof CCTV_FORMATS)[number]['id'];
 
 export const CCTV_NOTICE =
-  'Produced automatically on this device. People can be missed, and other things can be mistaken for people, so check against the footage. A gap between sightings does not prove that nobody was there. The scan does not identify anyone or say whether two sightings show the same person.';
+  'Produced automatically on this device. People and objects can be missed or mistaken for something else, so check against the footage. A gap between sightings does not prove that nothing was there. The scan does not identify anyone or say whether two sightings show the same person or object.';
 
 export const EVIDENCE_NOTICE =
   'A matching SHA-256 fingerprint shows that a file has not changed since it was scanned. It says nothing about before then. Reviewers’ names are typed in and not checked, and the times come from this computer’s clock. The log is kept in the browser and is not protected against deliberate tampering, so store exported reports safely.';
@@ -44,6 +45,7 @@ export function fileState(file: CctvFile): string {
 function summary({ result: { settings, files, sightings, scannedAt }, filter, total }: CctvReport): [string, string][] {
   const filtered = describeFilter(filter);
   return [
+    ['Looked for', objectNames(settings.lookFor)],
     ['Files', String(files.length)],
     ['Footage scanned', clock(files.reduce((sum, f) => sum + f.scannedTo, 0))],
     ['Sightings listed', `${sightings.length} of ${total}${filtered ? `. Filtered by: ${filtered}` : ''}`],
@@ -75,14 +77,14 @@ export function cctvCsv(report: CctvReport): string {
   const fileOf = lookup(result);
   const round = (n: number) => Number(n.toFixed(2));
   return csvFile([
-    ['Type', 'File', 'Start', 'End', 'Start (seconds)', 'End (seconds)', 'Recorder time', 'Most people at once', 'Confidence', 'Detail', 'Decision', 'Note', 'Reviewer', 'Reviewed at'],
-    ...summary(report).map(([label, value]) => ['Summary', '', '', '', '', '', '', '', '', `${label}: ${value}`, '', '', '', '']),
-    ...result.files.map((f) => ['File', f.name, '', clock(f.duration), '', round(f.duration), realTime(f, 0), '', '', [fileState(f), ...evidence(f).map(([label, value]) => `${label}: ${value}`)].join(' | '), '', '', '', '']),
+    ['Type', 'File', 'Seen', 'Stayed in one place', 'Start', 'End', 'Start (seconds)', 'End (seconds)', 'Recorder time', 'Most at once', 'Confidence', 'Detail', 'Decision', 'Note', 'Reviewer', 'Reviewed at'],
+    ...summary(report).map(([label, value]) => ['Summary', '', '', '', '', '', '', '', '', '', '', `${label}: ${value}`, '', '', '', '']),
+    ...result.files.map((f) => ['File', f.name, '', '', '', clock(f.duration), '', round(f.duration), realTime(f, 0), '', '', [fileState(f), ...evidence(f).map(([label, value]) => `${label}: ${value}`)].join(' | '), '', '', '', '']),
     ...result.sightings.map((s) => [
-      'Sighting', fileOf(s)?.name ?? '', clock(s.start), clock(s.end), round(s.start), round(s.end),
-      realTime(fileOf(s), s.start), s.people, round(s.confidence), '', ...reviewCells(s),
+      'Sighting', fileOf(s)?.name ?? '', objectName(s.label), s.stayed ? 'Yes' : 'No', clock(s.start), clock(s.end), round(s.start), round(s.end),
+      realTime(fileOf(s), s.start), s.count, round(s.confidence), '', ...reviewCells(s),
     ]),
-    ...result.log.map((l) => ['Log', '', '', '', '', '', '', '', '', `${l.action}: ${l.detail}`, '', '', l.who, when(l.at)]),
+    ...result.log.map((l) => ['Log', '', '', '', '', '', '', '', '', '', '', `${l.action}: ${l.detail}`, '', '', l.who, when(l.at)]),
   ]);
 }
 
@@ -91,7 +93,7 @@ export const cctvJson = ({ result, filter, total }: CctvReport) =>
   `${JSON.stringify(
     {
       format: 'civil-transcribe-cctv',
-      version: 2,
+      version: 3,
       madeBy: `${__APP_NAME__} ${__APP_VERSION__}`,
       notice: `${CCTV_NOTICE} ${EVIDENCE_NOTICE}`,
       filter,
@@ -109,11 +111,11 @@ async function cctvXlsx(report: CctvReport): Promise<Blob> {
   const fileOf = lookup(result);
   return writeSheets([
     table('Summary', [30, 90], ['Detail', 'Value'], summary(report).map(([label, value]): Row => [text(label), text(value)])),
-    table('Sightings', [40, 10, 10, 16, 16, 24, 20, 12, 16, 50, 24, 24],
-      ['File', 'Start', 'End', 'Start (seconds)', 'End (seconds)', 'Recorder time', 'Most people at once', 'Confidence', 'Decision', 'Note', 'Reviewer', 'Reviewed at'],
+    table('Sightings', [40, 20, 20, 10, 10, 16, 16, 24, 20, 12, 16, 50, 24, 24],
+      ['File', 'Seen', 'Stayed in one place', 'Start', 'End', 'Start (seconds)', 'End (seconds)', 'Recorder time', 'Most at once', 'Confidence', 'Decision', 'Note', 'Reviewer', 'Reviewed at'],
       result.sightings.map((s): Row => [
-        text(fileOf(s)?.name ?? ''), text(clock(s.start)), text(clock(s.end)), seconds(s.start), seconds(s.end),
-        text(realTime(fileOf(s), s.start)), { value: s.people, type: Number, alignVertical: 'top' }, share(s.confidence), ...reviewCells(s).map(text),
+        text(fileOf(s)?.name ?? ''), text(objectName(s.label)), text(s.stayed ? 'Yes' : 'No'), text(clock(s.start)), text(clock(s.end)), seconds(s.start), seconds(s.end),
+        text(realTime(fileOf(s), s.start)), { value: s.count, type: Number, alignVertical: 'top' }, share(s.confidence), ...reviewCells(s).map(text),
       ])),
     table('Files', [40, 12, 24, 50, 26, 24, 70, 50, 60], ['File', 'Length', 'Recorder start time', 'Result', 'Size', 'File last changed', 'SHA-256', 'Area checked', 'Scanned with'],
       result.files.map((f): Row => [text(f.name), text(clock(f.duration)), text(realTime(f, 0)), text(fileState(f)), ...evidence(f).map(([, value]) => text(value))])),
@@ -139,7 +141,7 @@ async function cctvPdf(report: CctvReport): Promise<Blob> {
       for (const s of seen) {
         const real = realTime(file, s.start);
         page.picture(s.picture, { width: 56, height: 31.5 }, [
-          sightingTimes(s), ...(real ? [real] : []), peopleSeen(s), `${showConfidence(s.confidence)} confident`,
+          sightingTimes(s), ...(real ? [real] : []), whatSeen(s), `${showConfidence(s.confidence)} confident`,
           `${decisionOf(s)}${s.review?.who ? `, by ${s.review.who}` : ''}${s.review ? `, ${when(s.review.at)}` : ''}`,
           ...(s.review?.note ? [`Note: ${s.review.note}`] : []),
         ]);

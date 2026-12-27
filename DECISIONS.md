@@ -98,8 +98,12 @@ Added after the original brief, at the owner's request. It finds when people are
 - **On-screen clocks are learned and ignored**, because they would otherwise force a check every second.
 - **A sighting is a stretch with anyone in view.** Gaps of up to 5 seconds are joined, and stretches over 5 minutes are split. Following individuals would imply more certainty than the tool has.
 - **Matching a person from a photo was asked for and turned down**, including for police use. Reviewers get faster ways to look for themselves instead.
+- **Objects are found by type, never from a picture.** The list is the 80 types the detector already knows, so nothing new is downloaded.
+- **Each type has its own sightings**, so a parked car cannot hide a person arriving. An object that has not moved for a minute is listed on its own for as long as it stays.
+- **Objects get extra square close-ups.** The detector squashes pictures into a square, so the wide close-ups used for people distort objects.
+- **An object must be found in two pictures at normal sensitivity.** One find is often a mistake. After the first, the next picture is checked closely at the same place.
 - **A chosen area is applied while scanning**, not afterwards, so the picture kept is of someone in that area. It also skips movement elsewhere.
-- **Decisions never delete a sighting.** Earlier versions had a Remove button. Now a false alarm is marked "Not a person" and stays in the record.
+- **Decisions never delete a sighting.** Earlier versions had a Remove button. Now a false alarm is marked "False alarm" and stays in the record.
 - **Exports hold what the filter shows and say so**, with the total. A time filter counts the sightings it hides because their file has no start time.
 - **Fingerprints use `hash-wasm`**, because the browser's own SHA-256 needs the whole file in memory. A file added back to a saved scan must match its fingerprint.
 - **Clips copy the compressed pictures unchanged**, from one picture stored whole to just before another. Cutting anywhere else damaged the last picture. In a test on H.264, all 140 pictures decoded exactly as in the original.
@@ -113,6 +117,16 @@ Tested with real pedestrian footage (OpenCV's `vtest.avi`, not included here) pl
 | --- | --- | --- | --- |
 | 1 hour, 720p, VP8, running clock | 6 times, 3 to 60 seconds | 6 | 0 |
 | 10 minutes, 1080p, darkened, noisy, people about 80 pixels tall | 4 times, 4 to 30 seconds | 4 | 0 |
+
+Objects were tested with 50 objects of 10 types, cut from COCO validation photos the detector was not trained on and pasted onto the empty scene. In the original photos the detector finds 34 of them.
+
+| Longest side | Found with people's close-ups | With square close-ups | With the second look too |
+| --- | --- | --- | --- |
+| 160 pixels | 15 | 21 | 23 |
+| 80 pixels | 12 | 17 | 20 |
+| 40 pixels | 8 | 10 | 11 |
+
+The 5 cars count as found at every size, because cars are parked in the scene. At the larger sizes it did well on dogs and bicycles, and badly on knives, handbags and backpacks. In the one-hour recording, looking for 7 types besides cars listed 25 sightings without the second look, of which about 3 were real. With it there were 9, and the same 3 were real. Most of the rest were dark coats taken for backpacks. None were listed while the scene was empty.
 
 The hour took 3 minutes 26 seconds on a 4-core machine without a graphics chip. Busy footage takes longer, because every picture is checked. Short H.264 clips in MP4, MKV and TS gave matching results in Electron, because the test browser has no H.264. H.265 could not be tested.
 

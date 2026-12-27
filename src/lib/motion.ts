@@ -91,6 +91,9 @@ export class MotionFinder {
   }
 }
 
+/** Close-ups for objects are never smaller than this many pixels. The detector looks at 448. */
+const SQUARE = 224;
+
 export function join(a: Box, b: Box): Box {
   const x = Math.min(a.x, b.x);
   const y = Math.min(a.y, b.y);
@@ -105,7 +108,7 @@ export function expand(box: Box, margin: number, least: number): Box {
   return { x: fit(box.x + box.width / 2, width), y: fit(box.y + box.height / 2, height), width, height };
 }
 
-const overlap = (a: Box, b: Box) =>
+export const overlap = (a: Box, b: Box) =>
   Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *
   Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
 
@@ -122,12 +125,33 @@ export function closeUps(areas: Box[], least: number): Box[] {
   return kept;
 }
 
-/** The same person is often found in the whole picture and again in a close-up. Keeps the surer one. */
-export function withoutRepeats<T extends { score: number; box: Box }>(found: T[]): T[] {
+/**
+ * Tight square looks at small areas, for objects. The detector squashes every picture into a square, so
+ * wide close-ups distort objects and leave small ones too small. Sizes are in pixels.
+ */
+export function squares(areas: Box[], frame: { width: number; height: number }): Box[] {
+  const kept: Box[] = [];
+  for (const area of areas) {
+    const side = Math.max(SQUARE, 1.5 * Math.max(area.width * frame.width, area.height * frame.height));
+    if (side > Math.min(frame.width, frame.height)) continue;
+    const [width, height] = [side / frame.width, side / frame.height];
+    const part = {
+      x: Math.min(1 - width, Math.max(0, area.x + (area.width - width) / 2)),
+      y: Math.min(1 - height, Math.max(0, area.y + (area.height - height) / 2)),
+      width,
+      height,
+    };
+    if (!kept.some((other) => overlap(part, other) > 0.8 * width * height)) kept.push(part);
+  }
+  return kept;
+}
+
+/** The same thing is often found in the whole picture and again in a close-up. Keeps the surer one. */
+export function withoutRepeats<T extends { label: string; score: number; box: Box }>(found: T[]): T[] {
   const kept: T[] = [];
   for (const item of [...found].sort((a, b) => b.score - a.score)) {
     const area = item.box.width * item.box.height;
-    const repeat = kept.some(({ box }) => overlap(item.box, box) > 0.55 * Math.min(area, box.width * box.height));
+    const repeat = kept.some(({ label, box }) => label === item.label && overlap(item.box, box) > 0.55 * Math.min(area, box.width * box.height));
     if (!repeat) kept.push(item);
   }
   return kept;

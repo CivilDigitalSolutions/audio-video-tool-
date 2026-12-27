@@ -3,7 +3,7 @@ import { serve } from '../engines/protocol';
 import type { Detection } from '../lib/types';
 
 export type VisionPayload =
-  | { type: 'load'; base: string; kind: Detection['kind']; /** Finds people only, from this score up. */ peopleFrom?: number }
+  | { type: 'load'; base: string; kind: Detection['kind']; /** Finds these only, from this score up. */ only?: { labels: string[]; scoreFrom: number } }
   | { type: 'detect'; frame: ImageBitmap };
 
 /** One detector per worker: MediaPipe's module loader can only start once in each. */
@@ -39,9 +39,9 @@ serve<VisionPayload, never, Detection[]>(async (payload) => {
         : await ObjectDetector.createFromOptions(fileset, {
             baseOptions: { modelAssetPath: `${payload.base}efficientdet_lite2.tflite`, delegate: 'CPU' },
             runningMode: 'IMAGE',
-            ...(payload.peopleFrom === undefined
+            ...(!payload.only
               ? { scoreThreshold: 0.4, maxResults: 10 }
-              : { scoreThreshold: payload.peopleFrom, maxResults: 25, categoryAllowlist: ['person'] }),
+              : { scoreThreshold: payload.only.scoreFrom, maxResults: 25, categoryAllowlist: payload.only.labels }),
           });
     return [];
   }

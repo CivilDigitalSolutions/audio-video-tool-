@@ -10,6 +10,7 @@ Finds the speech in audio and video, transcribes it with timestamps, and can che
 - Shows where speech is on a waveform, with the total and percentage.
 - Transcribes with Whisper. Click a line to play from there, or edit it.
 - Scans hours of CCTV and lists when people appear, with a picture and time for each. It does not identify anyone.
+  - Can also look for any of 80 types of object, such as cars, bags, dogs and bananas. Something that stays put is listed once, for as long as it is there.
   - Can watch one area, such as a door, and filter by the recorder's clock.
   - Sightings can be reviewed on a contact sheet, with decisions and notes.
   - Saves clips copied from the original without re-compressing.
@@ -104,6 +105,7 @@ Each tool reports how sure it was. This is **not** accuracy, which can only be m
 - In a PDF, text in non-Latin scripts is a picture, so it cannot be selected.
 - A CCTV scan can miss people, above all when they are far away, partly hidden, in the dark or in view for less than the chosen interval. A gap does not prove that nobody was there.
 - CCTV scans expect a fixed camera. A camera that moves makes every picture count as changed, so scanning is slower.
+- Finding objects on CCTV is much less reliable than finding people. In a test it found 23 of 50 objects at 160 pixels across and 11 of 50 at 40 pixels. Dark coats are often taken for bags. It finds types of object, not one particular item.
 - The review log and reviewers' names are not verified or protected against deliberate tampering. A fingerprint shows that a file has not changed since it was scanned, and nothing about before then.
 - A clip starts and ends at pictures the recorder stored whole, so it is usually a few seconds longer than the sighting.
 - Recorders' own formats, such as `.dav`, cannot be opened. Export as MP4 (H.264) instead. H.265 works only if the browser and computer support it.

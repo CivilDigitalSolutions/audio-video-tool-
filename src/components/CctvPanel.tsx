@@ -7,7 +7,8 @@ import { downloadBlob } from '../lib/export';
 import { CCTV_FORMATS, buildCctvExport, fileState, type CctvFormat } from '../lib/export/cctv';
 import { clock, fileSize } from '../lib/format';
 import { DECISIONS, DECISION_LABELS, NO_FILTER, applyFilter, describeArea } from '../lib/review';
-import { peopleSeen, realTime, sightingTimes } from '../lib/sightings';
+import { OBJECT_GROUPS, objectName, objectNames, soughtAfter } from '../lib/objects';
+import { realTime, sightingTimes, whatSeen } from '../lib/sightings';
 import type { CctvFile, CctvSettings, LogEntry, ReviewFilter, Sighting } from '../lib/types';
 import { AreaPicker } from './AreaPicker';
 import { Card, NoticeBox } from './ui';
@@ -41,7 +42,7 @@ function FilePicker({ label, primary, busy, onFiles }: { label: string; primary?
 export function CctvStart({ busy, onFiles }: { busy: boolean; onFiles: (files: File[]) => void }) {
   return (
     <Card title="Scan CCTV footage">
-      <p>Find when people appear in hours of footage, with a picture and time for each. It does not recognise who they are.</p>
+      <p>Find when people or objects, such as cars and bags, appear in hours of footage, with a picture and time for each. It does not recognise who anyone is.</p>
       <div className="row">
         <FilePicker label="Choose CCTV files" busy={busy} onFiles={onFiles} />
       </div>
@@ -63,7 +64,7 @@ export function CctvPanel({ cctv, state, controller }: { cctv: CctvState; state:
   const missing = files.some((f) => !urls[f.id]);
 
   const play = useCallback((sighting: Sighting) => {
-    // Two seconds early, to show the person arriving.
+    // Two seconds early, to show the arrival.
     setPlaying((last) => ({ fileId: sighting.fileId, time: Math.max(0, sighting.start - 2), turn: (last?.turn ?? 0) + 1 }));
     player.current?.scrollIntoView({ block: 'nearest' });
   }, []);
@@ -82,11 +83,12 @@ export function CctvPanel({ cctv, state, controller }: { cctv: CctvState; state:
         <div className="row">
           <FilePicker label="Add files" busy={!!job} onFiles={(chosen) => void controller.cctv.add(chosen)} />
         </div>
+        <LookFor chosen={settings.lookFor} disabled={!!job || started} onChange={(lookFor) => controller.cctv.setSettings({ ...settings, lookFor })} />
         <Settings settings={settings} disabled={!!job || started} onChange={controller.cctv.setSettings} />
         <div className="row">
           {(waiting.length > 0 || !started) && (
-            <button type="button" className="primary" disabled={!!job || !ready} onClick={() => void controller.cctv.scan()}>
-              {started ? 'Continue scanning' : 'Find people'}
+            <button type="button" className="primary" disabled={!!job || !ready || settings.lookFor.length === 0} onClick={() => void controller.cctv.scan()}>
+              {started ? 'Continue scanning' : `Find ${soughtAfter(settings.lookFor)}`}
             </button>
           )}
           {started && (
@@ -100,11 +102,11 @@ export function CctvPanel({ cctv, state, controller }: { cctv: CctvState; state:
       {(scannedAt || sightings.length > 0) && (
         <Card title="Sightings">
           <p role="status" data-testid="sighting-count">
-            {job ? '' : sightings.length === 0 ? 'No people were found.' : `${sightings.length} ${sightings.length === 1 ? 'sighting' : 'sightings'} found.`}
+            {job ? '' : sightings.length === 0 ? `No ${soughtAfter(settings.lookFor).replace(' and ', ' or ')} were found.` : `${sightings.length} ${sightings.length === 1 ? 'sighting' : 'sightings'} found.`}
           </p>
           <p className="muted">
-            People can be missed, especially if they are far away, partly hidden or in the dark. A gap does not prove that nobody was there.
-            The number of people is a guide, not a count.
+            People and objects can be missed, especially if they are small, far away, partly hidden or in the dark. A gap does not prove that
+            nothing was there. The numbers are a guide, not a count.
           </p>
           <div ref={player}>
             {playing && playingUrl && (
@@ -120,7 +122,7 @@ export function CctvPanel({ cctv, state, controller }: { cctv: CctvState; state:
                 </label>
                 <p className="summary muted">Shown beside each decision. The app does not check who you are.</p>
               </div>
-              <Filters filter={filter} onChange={controller.cctv.setFilter} />
+              <Filters filter={filter} labels={settings.lookFor} onChange={controller.cctv.setFilter} />
               <div className="row">
                 <p role="status" className="summary" data-testid="shown-count">
                   Showing {shown.length} of {sightings.length}. {reviewed} reviewed.
@@ -193,6 +195,33 @@ function FileRow({ file, busy, several, controller }: { file: CctvFile; busy: bo
         Remove
       </button>
     </li>
+  );
+}
+
+/** Ticks for what to look for. Closed at first, because most scans are for people. */
+function LookFor({ chosen, disabled, onChange }: { chosen: string[]; disabled: boolean; onChange: (chosen: string[]) => void }) {
+  return (
+    <details className="look-for">
+      <summary>Look for: {objectNames(chosen) || 'nothing chosen'}</summary>
+      <p className="muted">Objects are harder to find than people. Small ones are often missed, and dark coats can be taken for bags.</p>
+      <div className="look-groups">
+        {OBJECT_GROUPS.map(({ name, items }) => (
+          <fieldset key={name} disabled={disabled}>
+            <legend>{name}</legend>
+            {items.map(({ id, label }) => (
+              <label key={id} className="check">
+                <input
+                  type="checkbox"
+                  checked={chosen.includes(id)}
+                  onChange={(event) => onChange(event.target.checked ? [...chosen, id] : chosen.filter((c) => c !== id))}
+                />
+                <span>{label}</span>
+              </label>
+            ))}
+          </fieldset>
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -291,7 +320,7 @@ const Sightings = memo(function Sightings({ busy, large, sightings, files, urls,
               <span>
                 <span className="time">{times}</span>
                 {real && <span className="words">{real}</span>}
-                <span className="words">{peopleSeen(s)}</span>
+                <span className="words">{whatSeen(s)}</span>
                 <small>
                   {showConfidence(s.confidence)} confident{files.length > 1 && file ? `, ${file.name}` : ''}
                 </small>
@@ -332,9 +361,22 @@ const Sightings = memo(function Sightings({ busy, large, sightings, files, urls,
   );
 });
 
-function Filters({ filter, onChange }: { filter: ReviewFilter; onChange: (filter: ReviewFilter) => void }) {
+function Filters({ filter, labels, onChange }: { filter: ReviewFilter; labels: string[]; onChange: (filter: ReviewFilter) => void }) {
   return (
     <div className="fields">
+      {labels.length > 1 && (
+        <label>
+          Type
+          <select value={filter.label} onChange={(event) => onChange({ ...filter, label: event.target.value })}>
+            <option value="all">Everything</option>
+            {labels.map((id) => (
+              <option key={id} value={id}>
+                {objectName(id)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label>
         Show
         <select value={filter.decision} onChange={(event) => onChange({ ...filter, decision: event.target.value as ReviewFilter['decision'] })}>

@@ -59,6 +59,8 @@ export interface AnalysisResult {
 }
 
 export interface CctvSettings {
+  /** The detector's names for what to look for. */
+  lookFor: string[];
   /** Seconds between the pictures that are checked. */
   interval: number;
   sensitivity: 'normal' | 'high';
@@ -80,7 +82,7 @@ export interface CctvFile {
   unreadable: number;
   /** Why the file cannot be scanned. */
   problem: string | null;
-  /** Only people inside this area are listed. Null means the whole picture. */
+  /** Only things inside this area are listed. Null means the whole picture. */
   area: Box | null;
   /** When the file says it was last changed, as an ISO date. */
   modified: string;
@@ -111,16 +113,22 @@ export interface ReviewFilter {
   from: string;
   to: string;
   decision: Decision | 'all' | 'open';
+  /** One type of thing, or "all". */
+  label: string;
 }
 
-/** A stretch of time with at least one person in view. */
+/** A stretch of time with at least one thing of one type in view. */
 export interface Sighting {
   id: string;
   fileId: string;
   start: number;
   end: number;
-  /** The most people seen in any one picture. */
-  people: number;
+  /** The detector's name for what was seen, such as "person". */
+  label: string;
+  /** True for one object that did not move. */
+  stayed: boolean;
+  /** The most seen in any one picture. */
+  count: number;
   confidence: number;
   /** The clearest picture, as a small JPEG data URL. */
   picture: string | null;
